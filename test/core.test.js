@@ -4,7 +4,7 @@ import { AutoSync } from "../src/autosync.js";
 import { fit, lastSpan, spanOf, sumKey, sumLines, sumPath } from "../src/sums.js";
 import assert from "node:assert/strict";
 import * as F from "../src/format.js";
-import { rankChat, ModelBook, classify, IMAGE_MODELS } from "../src/models.js";
+import { rankChat, ModelBook, classify, outOfCredits, IMAGE_MODELS } from "../src/models.js";
 import { ModelScope, AIError, parseAnalysis } from "../src/ai.js";
 import { Queue } from "../src/queue.js";
 
@@ -326,9 +326,15 @@ test("搜索：资料只有文字，没有附件和标签，也能搜", () => {
   assert.equal(F.matches({ text: "张新春 属马\n人物 张新春" }, F.words("属马")), true); assert.equal(F.matches({ text: "张新春" }, F.words("李四")), false);
 });
 
-test("额度用完：只在判断心情时提醒，配图限流不提醒；领完以后马上能再试", () => {
-  let n = 0; const q = new Queue({ jobs: [], ai: {}, limited: () => n++, notify: () => {}, persist: () => {}, changed: () => {} });
-  for (const kind of ["analyze", "image"]) { const j = { id: kind, kind, tries: 0, nextAt: 0 }; q.h.jobs.push(j); q.failed(j, new AIError("limited", "x")); }
-  assert.equal(n, 1);
+test("没魔粒和太忙分得开；配图没魔粒马上说，太忙先换模型，都不行才说；领完马上能再试", async () => {
+  const busy = "An error occurred in model serving, error message is: [Too many requests.]";
+  assert.equal(outOfCredits(429, busy), false); assert.equal(outOfCredits(429, ""), false); assert.equal(outOfCredits(401, "invalid credit token"), false); assert.equal(outOfCredits(400, "Model id : x , has no provider supported"), false);
+  for (const [s, m] of [[429, "You have exceeded your current quota"], [403, "魔粒不足"], [400, "Insufficient magicubes"], [402, ""], [429, "daily usage reached"]]) { assert.equal(outOfCredits(s, m), true, m); assert.equal(classify(s, m), "limited", m); }
+  assert.equal(classify(429, busy), "limited"); assert.equal(classify(403, "forbidden"), "token");
+  const told = [], S = { t: 1e6 }, left = ["a"], q = new Queue({ jobs: [], pace: {}, ai: { book: { usable: () => left, fail: () => {} }, pollImage: async () => ({ failed: true, error: "魔粒不足", broke: true }) }, limited: (e, k) => told.push([!!e.broke, k]), notify: () => {}, persist: () => {}, changed: () => {} });
+  q.now = () => S.t; const job = (kind, o) => ({ id: "x", kind, tries: 0, nextAt: 0, ...o }), lim = (broke) => new AIError("limited", "x", broke);
+  let j = job("image"); q.failed(j, lim(false)); assert.deepEqual(told, []); assert.equal(j.nextAt, S.t + 60e3);
+  q.failed(j, lim(true)); assert.deepEqual(told, [[true, "image"]]); assert.equal(j.nextAt, S.t + 30 * 60e3); left.length = 0; q.failed(j, lim(false)); assert.deepEqual(told[1], [false, "image"]); q.failed(job("analyze"), lim(false)); assert.deepEqual(told[2], [false, "analyze"]);
+  j = job("image", { taskId: "t", prompt: "p" }); await assert.rejects(q.image(j, { images: [], text: "x" }), (e) => e.kind === "limited" && e.broke); assert.equal(j.taskId, undefined); assert.equal(j.fails, undefined);
   const d = { chat: [], image: [], records: { a: { state: "limited", until: 9e15 }, b: { state: "temp", until: 9e15 } } }; new ModelBook(d).unlimit(); assert.equal(d.records.a.until, 0); assert.equal(d.records.b.until, 9e15);
 });

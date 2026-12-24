@@ -45,11 +45,11 @@ export class Queue {
 
   failed(job, e) {
     job.error = e.message;
-    if (e.kind === "limited" && job.kind !== "image") this.h.limited?.();
     if (e.kind === "token") { job.nextAt = this.now() + 30 * MIN; this.h.notify(e.message); return; }
     if (e.kind === "limited") {
       // 还有没限流的生图模型就一分钟后换它，否则半小时后再看
-      const other = job.kind === "image" && this.h.ai.book?.usable("image").length;
+      const other = job.kind === "image" && !e.broke && this.h.ai.book?.usable("image").length;
+      if (!other) this.h.limited?.(e, job.kind); // 没魔粒了，或者几个模型都试过还不行
       job.nextAt = this.now() + (other ? IMAGE_GAP : 30 * MIN);
       return;
     }
@@ -103,6 +103,7 @@ export class Queue {
       job.nextAt = this.now() + 30e3;
       return;
     }
+    if (r.failed && r.broke) { delete job.taskId; throw Object.assign(new Error(r.error), { kind: "limited", broke: true }); } // 不算失败次数，领了魔粒接着画
     if (r.failed) return this.resubmit(job, r.error);
     if (!r.done) {
       const waited = this.now() - job.submittedAt;

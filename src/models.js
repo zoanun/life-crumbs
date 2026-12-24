@@ -41,7 +41,14 @@ export class ModelBook {
 }
 
 // 把错误分成：token（停下提示）、gone（下架，换）、limited（限流，换）、temp（临时故障）
+// 是没魔粒了，还是一时太忙。魔搭没有公开“没魔粒”的报错原文，按意思判断；太忙时的原文是 Too many requests
+const BUSY = /too many|rate.?limit|concurren|queue|busy|限流|并发|频繁|繁忙/i, BROKE = /魔粒|额度|余额|不足|magic.?cube|credit|quota|balance|insufficient/i;
+export function outOfCredits(status, message = "") {
+  if (status === 401) return false;
+  return BROKE.test(message) || status === 402 || (status === 429 && !!message.trim() && !BUSY.test(message));
+}
 export function classify(status, message = "") {
+  if (outOfCredits(status, message)) return "limited";
   if (status === 401 || status === 403) return "token";
   if (status === 429) return "limited";
   if (status === 404 || (status === 400 && /model|provider/i.test(message))) return "gone";

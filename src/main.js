@@ -46,7 +46,7 @@ export default class LifeLog extends Plugin {
       settings: () => this.settings, tags: () => this.knownTags(), titles: () => this.noteTitles(), toNote: (j, n, text) => this.toNote(j, n, text), mergeNote: (j) => this.mergeNote(j), addPeople: (j, r, text) => this.addPeople(j, r, text),
       getEntry: (j) => this.readEntry(j), applyAnalysis: (j, r, text) => this.applyAnalysis(j, r, text),
       saveImage: (j, url) => this.saveImage(j, url), persist: () => this.persist(), changed: () => this.refresh(),
-      notify: (m) => this.tell(m), limited: () => this.tellLimited(),
+      notify: (m) => this.tell(m), limited: (e, kind) => this.tellLimited(e, kind),
     });
 
     this.hasRepo = await this.app.vault.adapter.exists(".git/HEAD").catch(() => false);
@@ -170,14 +170,15 @@ export default class LifeLog extends Plugin {
     this.wentOut = false;
     this.book.unlimit(); this.queue.retryAll(); this.refresh();
   }
-  tellLimited() {
+  tellLimited(e, kind) {
     const d = dayOf(new Date());
+    this.data.limitError = e?.message || ""; // 只留在本机，以后好把“没魔粒”和“太忙”分得更准
     if (this.data.limitDay === d) return; // 一天只说一次
     this.data.limitDay = d; this.persist();
-    const f = createFragment();
-    f.createDiv({ text: "AI 暂时用不了，可能是今天的魔粒用完了，或者还没领。每天要登录一次魔搭才会发。" });
+    const f = createFragment(), what = kind === "image" ? "图先不画了" : "心情和标签先不补了";
+    f.createDiv({ text: `${e?.broke ? "没有魔粒了" : "魔搭暂时用不了，可能是没有魔粒了"}，${what}。每天登录一次魔搭就会发，领完会自动接着做。` });
     this.creditLink(f.createDiv(), "去魔搭领魔粒").addClass("ll-nlink");
-    new Notice(f, 20000);
+    new Notice(f, 12000);
   }
   tell(m) {
     if (this.told === m && Date.now() - this.toldAt < 30 * 60e3) return;
