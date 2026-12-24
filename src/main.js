@@ -19,7 +19,7 @@ import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
 import { SettingTab } from "./settings.js";
 
-const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
+const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
 const DAY_MS = 86400e3;
 export const CREDITS = "https://modelscope.cn/magicube/usage"; // 魔搭“我的魔粒”，没登录会先让登录
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
@@ -193,25 +193,16 @@ export default class LifeLog extends Plugin {
     this.told = m; this.toldAt = Date.now();
     new Notice(`生活日志：${m}`, 8000);
   }
-  // 日志、资料有改动迟迟没同步，就弹出来，点一下才消失；同一情况半小时内只提醒一次
+  // 日志、资料有改动迟迟没传上去（比如刚写完就关了 Obsidian），就补一次自动上传。不弹提醒
   async checkSync() {
-    if (!this.gitOn() || !this.settings.syncAlert) return null;
+    if (!this.canAuto()) return null;
     const repo = await readRepo(this.app.vault.adapter), now = Date.now();
     if (!repo) return null;
     const mine = [`${normalizePath(this.settings.folder)}/`, `${NOTE_DIR}/`];
     const files = this.app.vault.getFiles().filter((f) => mine.some((d) => f.path.startsWith(d))).map((f) => ({ path: f.path, mtime: f.stat.mtime }));
     // 文件动过但内容没变时，同步不会留下新记录，所以也看上次同步成功的时间
     const s = syncState({ ...repo, lastAt: Math.max(repo.lastAt, this.data.syncedAt || 0), files, now });
-    if (!s.bad) { this.syncNote?.hide(); this.syncNote = null; this.syncTold = 0; return s; }
-    // 会自动同步的设备：没失败过就补一次自动同步，不催人；真的失败了才提醒
-    const { error } = this.auto;
-    if (this.canAuto()) { this.auto.dirtyAt ||= now; if (!error) return s; }
-    if (now - (this.syncTold || 0) < 30 * 60e3) return s;
-    this.syncTold = now;
-    this.syncNote?.hide();
-    const t = new Date(s.lastAt), when = `${dayOf(t) === dayOf(new Date()) ? "今天" : dayOf(t)} ${timeOf(t)}`;
-    const what = s.count ? `还有 ${s.count} 个文件没同步` : "还有改动没传到服务器";
-    this.syncNote = new Notice(`${error ? "同步没有成功：" + error + "\n" : ""}${what}，上次同步是${when}。\n${this.canAuto() ? "过一会儿会自动再试。" : this.showSync() ? "请点首页上方的同步按钮。" : "请到设置的“同步”里点“现在同步”。"}`, 0);
+    if (s.bad) this.auto.dirtyAt ||= now;
     return s;
   }
   // 用不用 git 的总开关。笔记库用了 git 时，手机默认打开；电脑上一般有 Git 插件，默认关闭。每台设备各存各的

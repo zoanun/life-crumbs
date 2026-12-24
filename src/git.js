@@ -130,7 +130,7 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
   const auth = { onAuth: () => ({ username: name, password: token }), onAuthFailure: () => (name === "oauth2" ? { cancel: true } : { username: (name = "oauth2"), password: token }) };
   const head = () => git.resolveRef({ ...o, ref: mine });
   const both = (p) => p.endsWith(".md") && (p.startsWith(`${folder}/`) || p.startsWith(`${NOTE_DIR}/`));
-  // git 库不写操作记录，自己补一行，“多久没同步”的提醒要看它
+  // git 库不写操作记录，自己补一行，检查有没有漏传要看它
   const note = async (from, to, what) => { const s = Math.floor(Date.now() / 1000), z = -new Date().getTimezoneOffset(), p = (n) => String(n).padStart(2, "0"); if (await adapter.exists(".git/logs/HEAD")) await adapter.append(".git/logs/HEAD", `${from} ${to} ${author.name} <${author.email}> ${s} ${z < 0 ? "-" : "+"}${p(Math.floor(Math.abs(z) / 60))}${p(Math.abs(z) % 60)}\t${what}\n`); };
   let sent = 0, got = 0, files = [];
 

@@ -61,7 +61,7 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 
 - The ModelScope token and the Git token are kept in Obsidian's secret storage on each device. They are not written to your notes or synced.
 - You can instead put a `config.json` with `{"modelscopeToken": "..."}` in the plugin folder to share the token between devices. It is plain text, so only do this in a private repository.
-- Sync and clean-up read and write the `.git` folder in your vault. With **git 同步** turned off, the plugin doesn't sync, write to that folder or remind you. It only checks at startup whether the vault is a Git repository and which address it uses.
+- Sync and clean-up read and write the `.git` folder in your vault. With **git 同步** turned off, the plugin doesn't sync or write to that folder. It only checks at startup whether the vault is a Git repository and which address it uses.
 - The plugin lists the Markdown files in your vault to find journal entries and notes.
 
 ## Recommended theme: Crumbs Journal

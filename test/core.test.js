@@ -228,7 +228,7 @@ test("提到资料的判断，以及“相关”一行能存能读、不影响�
 });
 
 import { readRepo, syncState } from "../src/sync.js";
-test("同步检查：刚写的不催，超过 15 分钟才提醒；没推送成功也提醒", async () => {
+test("同步检查：刚写的不算，超过 15 分钟没传才算漏传；没推送成功也算", async () => {
   const m = 60e3, now = 1e12, st = (o) => syncState({ head: "a", remote: "a", lastAt: now - 60 * m, files: [], now, ...o });
   assert.equal(st({}).bad, false); assert.equal(st({ files: [{ mtime: now - 5 * m }] }).bad, false); assert.equal(st({ files: [{ mtime: now - 20 * m }] }).bad, true);
   assert.equal(st({ files: [{ mtime: now - 60 * m + 5e3 }] }).bad, false); assert.equal(st({ head: "b" }).bad, true); assert.equal(st({ head: "b", lastAt: now - 5 * m }).bad, false); assert.equal(st({ remote: "" }).bad, false);
