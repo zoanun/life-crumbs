@@ -325,3 +325,10 @@ test("日志文件夹改名：名字检查、只改链接不改正文、任务�
 test("搜索：资料只有文字，没有附件和标签，也能搜", () => {
   assert.equal(F.matches({ text: "张新春 属马\n人物 张新春" }, F.words("属马")), true); assert.equal(F.matches({ text: "张新春" }, F.words("李四")), false);
 });
+
+test("额度用完：只在判断心情时提醒，配图限流不提醒；领完以后马上能再试", () => {
+  let n = 0; const q = new Queue({ jobs: [], ai: {}, limited: () => n++, notify: () => {}, persist: () => {}, changed: () => {} });
+  for (const kind of ["analyze", "image"]) { const j = { id: kind, kind, tries: 0, nextAt: 0 }; q.h.jobs.push(j); q.failed(j, new AIError("limited", "x")); }
+  assert.equal(n, 1);
+  const d = { chat: [], image: [], records: { a: { state: "limited", until: 9e15 }, b: { state: "temp", until: 9e15 } } }; new ModelBook(d).unlimit(); assert.equal(d.records.a.until, 0); assert.equal(d.records.b.until, 9e15);
+});

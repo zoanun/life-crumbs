@@ -24,6 +24,8 @@ export class ModelBook {
   usable(kind) {
     return this.d[kind].filter((id) => !(this.d.records[id]?.until > this.now()));
   }
+  // 刚去领了额度，限流的马上可以再试
+  unlimit() { for (const r of Object.values(this.d.records)) if (r.state === "limited") r.until = 0; }
   limited(kind) { return this.d[kind].some((id) => this.d.records[id]?.state === "limited" && this.d.records[id].until > this.now()); }
   current(kind) { return this.usable(kind).find((id) => this.d.records[id]?.state === "ok") || null; }
   ok(id) {

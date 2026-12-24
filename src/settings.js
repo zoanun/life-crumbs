@@ -37,6 +37,7 @@ export class SettingTab extends PluginSettingTab {
       else if (env && !own) d.createDiv({ text: "正在用这台电脑的环境变量 MODELSCOPE_API_KEY。在这里改，会优先用这里的。" });
       else d.createDiv({ text: "存在本机的密钥存储里，不写进笔记，也不会同步。每台设备各填一次。" });
       if (!ok) { const x = d.createDiv({ text: "免费，用魔搭账号到 " }); x.createEl("a", { text: "modelscope.cn", href: TOKEN_URL }); x.appendText(" 的“访问令牌”页面复制。"); }
+      else { const x = d.createDiv({ text: "每天登录一次魔搭，才会发当天的免费魔粒：" }); p.creditLink(x, "去魔搭领魔粒"); }
     } });
     const city = new Setting(el).setName("常住城市").setDesc("选填，用来显示天气，只会发送这个地方的坐标。");
     city.addButton((b) => b.setButtonText(s.city || "选择城市").onClick(() => new CityModal(p, { place: s.city, done: async (c) => { b.setButtonText(c); await p.setCity(c); this.display(); } }).open()));

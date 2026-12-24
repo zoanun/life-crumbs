@@ -45,6 +45,7 @@ export class Queue {
 
   failed(job, e) {
     job.error = e.message;
+    if (e.kind === "limited" && job.kind !== "image") this.h.limited?.();
     if (e.kind === "token") { job.nextAt = this.now() + 30 * MIN; this.h.notify(e.message); return; }
     if (e.kind === "limited") {
       // 还有没限流的生图模型就一分钟后换它，否则半小时后再看

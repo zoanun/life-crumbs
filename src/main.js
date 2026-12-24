@@ -21,6 +21,7 @@ import { SettingTab } from "./settings.js";
 
 const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
 const DAY_MS = 86400e3;
+export const CREDITS = "https://modelscope.cn/magicube/usage"; // 魔搭“我的魔粒”，没登录会先让登录
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
 const GIT_KEY = "life-log-git"; // git 令牌在本机密钥存储里的名字
 
@@ -45,7 +46,7 @@ export default class LifeLog extends Plugin {
       settings: () => this.settings, tags: () => this.knownTags(), titles: () => this.noteTitles(), toNote: (j, n, text) => this.toNote(j, n, text), mergeNote: (j) => this.mergeNote(j), addPeople: (j, r, text) => this.addPeople(j, r, text),
       getEntry: (j) => this.readEntry(j), applyAnalysis: (j, r, text) => this.applyAnalysis(j, r, text),
       saveImage: (j, url) => this.saveImage(j, url), persist: () => this.persist(), changed: () => this.refresh(),
-      notify: (m) => this.tell(m),
+      notify: (m) => this.tell(m), limited: () => this.tellLimited(),
     });
 
     this.hasRepo = await this.app.vault.adapter.exists(".git/HEAD").catch(() => false);
@@ -84,6 +85,7 @@ export default class LifeLog extends Plugin {
       this.registerEvent(workspace.on("layout-change", () => { this.dress(); this.readFirst(); }));
       this.register(() => workspace.iterateAllLeaves((l) => l.view.contentEl?.removeClass("ll-doc")));
       this.register(() => { for (const { body } of this.docs()) { delete body.dataset.llSkin; body.style.removeProperty("--ll-img"); } });
+      this.registerDomEvent(window, "focus", () => this.backIn());
       this.registerDomEvent(window, "online", () => this.queue.retryAll());
       // 笔记里的图片点一下放大；带链接的、画板和编辑按钮不管
       const main = workspace.containerEl.ownerDocument;
@@ -97,7 +99,7 @@ export default class LifeLog extends Plugin {
       this.registerDomEvent(main, "click", zoom, true);
       this.registerEvent(workspace.on("window-open", (w) => { this.registerDomEvent(w.doc, "click", zoom, true); this.dress(); }));
       // 切回 Obsidian 时过几秒查一次同步，平时每 5 分钟查一次
-      this.registerDomEvent(main, "visibilitychange", () => { if (!main.hidden) window.setTimeout(() => this.checkSync(), 8000); });
+      this.registerDomEvent(main, "visibilitychange", () => { this.backIn(); if (!main.hidden) window.setTimeout(() => this.checkSync(), 8000); });
       this.registerInterval(window.setInterval(() => this.checkSync(), 5 * 60e3));
       this.today = dayOf(new Date());
       this.registerInterval(window.setInterval(() => this.beat(), 5000));
@@ -155,6 +157,26 @@ export default class LifeLog extends Plugin {
     if (s) return s.trim();
     if (this.fileToken) return this.fileToken;
     return (Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY) || "";
+  }
+  // 魔粒要当天登录魔搭才发。点了链接去领，回到 Obsidian 就接着处理没做完的
+  creditLink(el, text) {
+    const a = el.createEl("a", { text, href: CREDITS });
+    a.addEventListener("click", () => { this.wentOut = true; });
+    return a;
+  }
+  backIn() {
+    if (!this.wentOut || activeDocument.hidden) return;
+    this.wentOut = false;
+    this.book.unlimit(); this.queue.retryAll(); this.refresh();
+  }
+  tellLimited() {
+    const d = dayOf(new Date());
+    if (this.data.limitDay === d) return; // 一天只说一次
+    this.data.limitDay = d; this.persist();
+    const f = createFragment();
+    f.createDiv({ text: "AI 暂时用不了，可能是今天的魔粒用完了，或者还没领。每天要登录一次魔搭才会发。" });
+    this.creditLink(f.createDiv(), "去魔搭领魔粒");
+    new Notice(f, 20000);
   }
   tell(m) {
     if (this.told === m && Date.now() - this.toldAt < 30 * 60e3) return;

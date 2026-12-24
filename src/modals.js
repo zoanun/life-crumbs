@@ -133,6 +133,7 @@ export class ModelModal extends Modal {
       }
     }
     const row = el.createDiv("ll-row ll-end");
+    this.plugin.creditLink(row, "去魔搭领魔粒").addClass("ll-left0");
     row.createSpan({ text: status, cls: "ll-hint" });
     const go = row.createEl("button", { text: "重新查找", cls: "mod-cta" });
     go.disabled = this.busy || !p.token();
