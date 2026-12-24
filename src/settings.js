@@ -14,6 +14,7 @@ export class SettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; this.tab = "base"; }
   display() {
     const { containerEl: el } = this;
+    this.badUrl = false;
     closeTip();
     el.empty();
     const bar = el.createDiv({ cls: "ll-tabs", attr: { role: "tablist" } });
@@ -87,6 +88,7 @@ export class SettingTab extends PluginSettingTab {
       d.createDiv({ text: "必填，填了才能智能填充", cls: "ll-need" });
       d.createDiv().createEl("a", { text: "去魔搭复制访问令牌（免费）", href: TOKEN_URL });
     } });
+    this.tester(el, "真的用一次看看，会花一点点魔粒。", () => p.testAI());
     this.row(el, "模型", "看看现在用的是哪个。平时不用管。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
     new Setting(el).setName("配图").setHeading();
     this.toggle(el, "自动配图", "没放照片的日志，会帮你画一张。", "autoImage");
@@ -104,8 +106,9 @@ export class SettingTab extends PluginSettingTab {
     if (!p.hasRepo) this.row(el, "这个笔记库还没有用 git", "不用 git 的话，这一页不用管。");
     this.row(el, "git 同步", "让电脑和手机上的笔记保持一样。每台设备都要打开。").addToggle((t) => t.setValue(p.gitOn()).onChange(async (v) => { s.gitSync = v; await this.save(); this.display(); }));
     if (!p.gitOn()) return;
-    new Setting(el).setName("仓库").setHeading();
+    new Setting(el).setName("git 仓库").setHeading();
     this.gitAccess(el);
+    if (p.hasRepo) this.tester(el, "看看地址和令牌对不对，不会改动笔记。", async () => (this.badUrl ? { ok: false, text: "git 仓库地址不对，还没有保存" } : p.testGit()));
     new Setting(el).setName("自动同步").setHeading();
     this.toggle(el, "启动时同步一次", "", "syncOnStart");
     this.toggle(el, "记完自动上传", "写完等一会儿，会自动传上去。", "syncAfter");
@@ -124,7 +127,7 @@ export class SettingTab extends PluginSettingTab {
     const p = this.plugin, box = el.createDiv();
     const draw = () => {
       closeTip(); box.empty();
-      const w = p.where(), a = this.row(box, "仓库地址", ["笔记在网上存放的地方。", "删掉地址就不再同步，笔记都还在。"]);
+      const w = p.where(), a = this.row(box, "git 仓库地址", ["笔记在网上存放的地方。", "删掉地址就不再同步，笔记都还在。"]);
       const say = (text, cls) => { a.descEl.empty(); a.descEl.createDiv({ text, cls }); };
       if (w) a.descEl.empty();
       else if (!p.hasRepo) say("这个笔记库还没有用 git，要先在电脑上建好仓库", "ll-need");
@@ -134,9 +137,10 @@ export class SettingTab extends PluginSettingTab {
       a.addText((t) => {
         input = t.setPlaceholder("https://github.com/名字/仓库.git").setValue(shown).setDisabled(!p.hasRepo).inputEl;
         Object.assign(input, { autocomplete: "off", spellcheck: false });
-        input.setAttribute("aria-label", "仓库地址");
-        input.addEventListener("change", async () => {
+        input.setAttribute("aria-label", "git 仓库地址");
+        const save = async () => {
           const v = input.value.trim(), n = parseRemote(v);
+          this.badUrl = !!v && !n;
           if (v === shown) return;
           if (!v) {
             await p.setRemote("");
@@ -146,7 +150,8 @@ export class SettingTab extends PluginSettingTab {
           if (!n) { say("地址要像 https://github.com/名字/仓库.git 这样，没有保存", "ll-need"); return; }
           await p.setRemote(n.named ? n.keep : v);
           draw();
-        });
+        };
+        input.addEventListener("change", () => { this.saving = save(); });
       });
       this.eye(a, input);
       a.settingEl.addClass("ll-secret");
@@ -165,6 +170,20 @@ export class SettingTab extends PluginSettingTab {
         if (how) { x.createEl("a", { text: `${how[0]} 的令牌页面`, href: how[1] }); x.appendText(`新建${how[2]}。`); }
       }
     } });
+  }
+  // “测试”按钮，结果写在名字下面
+  tester(el, tip, run) {
+    const x = this.row(el, "测试一下", tip);
+    x.descEl.setAttribute("role", "status");
+    x.addButton((b) => b.setButtonText("测试").onClick(async () => {
+      const say = (text, cls = "") => { x.descEl.empty(); x.descEl.createDiv({ text, cls }); };
+      b.setDisabled(true).setButtonText("测试中…"); say("");
+      try {
+        await this.saving; // 刚改完就点的，等它存好再测
+        const r = await run();
+        say(r.text, r.ok ? "ll-ok" : "ll-need");
+      } finally { b.setDisabled(false).setButtonText("测试"); }
+    }));
   }
   // 平时显示成圆点，点眼睛才看得到
   eye(setting, input) {
@@ -185,7 +204,7 @@ export class SettingTab extends PluginSettingTab {
       Object.assign(input, { type: "password", autocomplete: "off", spellcheck: false });
       input.setAttribute("aria-label", name);
       input.addEventListener("input", () => { window.clearTimeout(timer); timer = window.setTimeout(save, 1000); });
-      input.addEventListener("change", async () => { await save(); input.value = get(); });
+      input.addEventListener("change", () => { this.saving = save().then(() => { input.value = get(); }); });
     });
     this.eye(x, input);
     x.settingEl.addClass("ll-secret");

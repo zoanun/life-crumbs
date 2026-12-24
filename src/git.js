@@ -113,6 +113,17 @@ export async function setRemote(adapter, url) {
   return git.addRemote({ ...o, remote: "origin", url });
 }
 
+// 令牌怎么递给服务器。各家看的都是令牌，用户名多半随便填：先用地址里的，不行再用通用的 oauth2 试一次
+const authOf = (user, token) => { let name = user; return { onAuth: () => ({ username: name, password: token }), onAuthFailure: () => (name === "oauth2" ? { cancel: true } : { username: (name = "oauth2"), password: token }) }; };
+// 设置里的“测试”：按上传的方式问一下服务器，地址、令牌和写入权限一次都能查到，不改任何东西
+export async function testRemote({ request, url, token }) {
+  const w = parseRemote(url || "");
+  if (!w) throw new SyncError("repo", "还没有填 git 仓库地址，或者不是 https:// 开头的地址");
+  if (!token) throw new SyncError("token", "还没有填 git 令牌");
+  try { await git.getRemoteInfo({ http: gitHttp(request, 20e3), url: w.url, forPush: true, ...authOf(w.user, token) }); } catch (e) {
+    throw e.code === "SmartHttpError" || e.code === "ParseError" ? new SyncError("repo", "这个地址不是 git 仓库，检查一下有没有写错") : explain(e);
+  }
+}
 // lock(fn)：和插件自己的写入排队，只在动本地文件时用，联网时不占着
 export async function syncRepo({ adapter, request, token, folder = "日志", lock = (f) => f(), say = () => {}, message = "手机同步", win = false }) {
   // 仓库自己写明不转换的，就不转换
@@ -122,12 +133,10 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
   if (await adapter.exists(".git/index.lock")) throw new SyncError("busy", "另一个程序正在同步，稍等再试");
   if (await adapter.exists(".git/MERGE_HEAD")) throw new SyncError("conflict", "上次的合并还没做完，请在电脑上用 git 软件处理好再同步");
   const branch = await git.currentBranch(o), url = await git.getConfig({ ...o, path: REMOTE }), where = parseRemote(url || "");
-  if (!branch || !where) throw new SyncError("repo", "还没有填仓库地址，或者不是 https:// 开头的地址。请到设置的“同步”里填");
+  if (!branch || !where) throw new SyncError("repo", "还没有填 git 仓库地址，或者不是 https:// 开头的地址。请到设置的“同步”里填");
   const owner = where.path.split("/")[0], mine = `refs/heads/${branch}`, theirs = `refs/remotes/origin/${branch}`;
   const author = { name: (await git.getConfig({ ...o, path: "user.name" })) || owner, email: (await git.getConfig({ ...o, path: "user.email" })) || `${owner}@localhost` };
-  // 各家看的都是令牌，用户名多半随便填。先用地址里的，不行再用通用的 oauth2 试一次
-  let name = where.user;
-  const auth = { onAuth: () => ({ username: name, password: token }), onAuthFailure: () => (name === "oauth2" ? { cancel: true } : { username: (name = "oauth2"), password: token }) };
+  const auth = authOf(where.user, token);
   const head = () => git.resolveRef({ ...o, ref: mine });
   const both = (p) => p.endsWith(".md") && (p.startsWith(`${folder}/`) || p.startsWith(`${NOTE_DIR}/`));
   // git 库不写操作记录，自己补一行，检查有没有漏传要看它
@@ -327,7 +336,7 @@ async function changes(o, a, b) {
 
 function explain(e) {
   if (e instanceof SyncError) return e;
-  if (e.code === "HttpError") { const s = e.data?.statusCode; return s === 401 || s === 403 ? new SyncError("token", "git 令牌不对，或者没有写入权限，换一个试试") : new SyncError("network", "git 服务器出了问题", `HTTP ${s}`); }
+  if (e.code === "HttpError") { const s = e.data?.statusCode; return s === 401 || s === 403 ? new SyncError("token", "git 令牌不对，或者没有写入权限，换一个试试") : s === 404 ? new SyncError("repo", "找不到这个 git 仓库，检查地址有没有写错，令牌能不能打开它") : new SyncError("network", "git 服务器出了问题", `HTTP ${s}`); }
   if (e.code === "UserCanceledError") return new SyncError("token", "git 令牌不对，或者没有写入权限，换一个试试");
   if (e.code === "MergeConflictError" || e.code === "MergeNotSupportedError") return new SyncError("conflict", `两台设备都改了“${(e.data?.filepaths || []).slice(0, 3).join("、")}”，不知道该留哪份。把这里的改成和另一台一样，再同步一次就好`);
   if (e.code === "CheckoutConflictError") return new SyncError("again", "刚才笔记又有改动，再同步一次就好");

@@ -13,7 +13,7 @@ import { readRepo, syncState } from "./sync.js";
 import { dayFolders, relinkData, relinkText } from "./folder.js";
 import { AutoSync } from "./autosync.js";
 import { lastSpan, sumKey, sumLines, sumPath } from "./sums.js";
-import { getRemote, gitClutter, parseRemote, setRemote, syncRepo, tidyRepo } from "./git.js";
+import { getRemote, gitClutter, parseRemote, setRemote, syncRepo, tidyRepo, testRemote } from "./git.js";
 import { toast } from "./toast.js";
 import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia, joinNote, mentions, putRecord, shortAlias, splitNote, stripDeclare, waiting } from "./notes.js";
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
@@ -212,6 +212,22 @@ export default class LifeLog extends Plugin {
   showSync() { return this.gitOn() && this.settings.syncButton !== false; }
   gitToken() { return this.app.secretStorage?.getSecret(GIT_KEY) || ""; }
   setGitToken(v) { this.app.secretStorage.setSecret(GIT_KEY, v); }
+  // 设置里的“测试”。返回 { ok, text }，text 说清是哪边的问题、该怎么办
+  async testGit() {
+    try { await testRemote({ request: requestUrl, url: this.remote, token: this.gitToken() }); return { ok: true, text: "好用，可以同步" }; } catch (e) {
+      if (!e.kind || e.why) console.error("[生活日志] 测试 git", e.why || e);
+      return { ok: false, text: e.kind ? `${e.message}${e.kind === "network" ? "，过会儿再试" : ""}` : "没有测成，检查一下地址" };
+    }
+  }
+  async testAI() {
+    if (!this.token()) return { ok: false, text: "还没有填魔搭 token" };
+    const e = await this.ai.test();
+    if (!e) this.queue.retryAll();
+    await this.persist(); this.refresh();
+    if (!e) return { ok: true, text: "好用，可以智能填充" };
+    console.error("[生活日志] 测试魔搭", e.message);
+    return { ok: false, text: e.broke ? "token 没问题，魔粒用完了，先登录魔搭领取" : { token: "token 不对，或者魔搭账号还没绑定阿里云、没实名", limited: "魔搭限流了，过会儿再试", network: "连不上魔搭，检查一下网络" }[e.kind] || "魔搭那边出了问题，过会儿再试" };
+  }
   async setRemote(v) { await setRemote(this.app.vault.adapter, v); this.remote = v; }
   where() { return parseRemote(this.remote || ""); }
   hasGitToken() { return !!this.gitToken(); }

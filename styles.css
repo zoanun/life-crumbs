@@ -334,3 +334,4 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-tools.ll-shut{display:none}.ll-comp.ll-comp .ll-up[aria-expanded=true]{color:var(--accent);border-color:var(--accent)}
 .ll-hint.ll-hint .ll-link{display:inline;width:auto;height:auto;min-height:0;padding:0;border:0;box-shadow:none;background:transparent;color:var(--accent);font-size:inherit;text-decoration:underline}
+.ll-ok{color:var(--text-success);font-weight:600}

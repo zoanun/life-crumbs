@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { execFileSync, spawn } from "node:child_process";
-import { getRemote, gitClutter, packOids, parseRemote, setRemote, syncRepo, tidyRepo, unionMerge } from "../src/git.js";
+import { getRemote, gitClutter, packOids, parseRemote, setRemote, syncRepo, tidyRepo, unionMerge, testRemote } from "../src/git.js";
 
 // 用真的 git 服务和真的仓库测；文件接口按 Obsidian 的样子模拟
 const G = (cwd, ...a) => execFileSync("git", ["-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "user.name=pc", "-c", "user.email=pc@x", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -166,3 +166,11 @@ test("只留最近历史：当前文件一样不少，旧版本清掉；之后�
   wh("后来手机.md", "1\n"); await go(); same(); wp("后来电脑.md", "2\n"); up("后来电脑"); await go(); same(); const d = "日志/2026/2026-12-24.md", t = rd(ph, d); wp(d, t + "\n## 10:00\n电脑又写\n"); up("电脑又写"); wh(d, t + "\n## 10:01\n手机又写\n"); await go(); same(); assert.match(rd(ph, d), /电脑又写[\s\S]*手机又写|手机又写[\s\S]*电脑又写/);
   assert.match(G(bare, "log", "--format=%s", "main"), /很早/); G(bare, "fsck", "--strict"); assert.ok(G(ph, "reflog").length > 0);
 }));
+
+test("测试 git：好用就通过，不改任何东西；令牌、地址、断网、服务器出错分得清", async () => {
+  const st = (status, text = "") => async () => ({ status, headers: {}, arrayBuffer: new TextEncoder().encode(text).buffer }), url = "https://git.example.com/me/notes.git", kind = (o) => testRemote({ url, token: "t", ...o }).then(() => "好", (e) => e.kind + "：" + e.message);
+  const ok = "001f# service=git-receive-pack\n0000", line = "a".repeat(40) + " refs/heads/main\0report-status\n", body = ok + (line.length + 4).toString(16).padStart(4, "0") + line + "0000", seen = [];
+  assert.equal(await kind({ request: async (q) => { seen.push([q.method, q.url]); return (await st(200, body))(); } }), "好"); assert.deepEqual(seen, [["GET", url + "/info/refs?service=git-receive-pack"]]);
+  assert.match(await kind({ request: st(401) }), /^token/); assert.match(await kind({ request: st(403) }), /^token.*写入权限/); assert.match(await kind({ request: st(404) }), /^repo：找不到/); assert.match(await kind({ request: st(500) }), /^network：git 服务器出了问题/);
+  assert.match(await kind({ request: st(200, "<html>你好</html>") }), /^repo：这个地址不是/); assert.match(await kind({ request: async () => { throw new Error("断网"); } }), /^network：连不上/); assert.match(await kind({ url: "" }), /^repo/); assert.match(await kind({ token: "" }), /^token：还没有填/);
+});

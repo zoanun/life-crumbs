@@ -346,3 +346,14 @@ test("智能填充总开关：关掉后不排队、不调用；打开后原来�
   assert.deepEqual(q.h.jobs.map((j) => j.id), ["a", "n"]); await q.tick(); assert.equal(calls, 0);
   set.smart = true; await q.tick(); assert.equal(calls, 2);
 });
+
+test("测试魔搭：好用返回空；token 错马上停；没魔粒说得清；一个模型不行换下一个", async () => {
+  const run = async (answers) => {
+    const book = new ModelBook({}), log = [], ai = new ModelScope({ book, token: () => "T", timeout: 200, request: async (r) => { if (/models$/.test(r.url)) return { status: 200, text: JSON.stringify({ data: [{ id: "deepseek-ai/DeepSeek-V3" }, { id: "Qwen/Qwen3-8B" }, { id: "Qwen/Qwen3-32B" }, { id: "Qwen/Qwen3-14B" }, { id: "Qwen/Qwen3-4B" }] }) }; log.push(r); const x = answers[Math.min(log.length, answers.length) - 1]; if (x === "断") throw new Error("断网"); return { status: x[0], text: JSON.stringify(x[1]) }; } });
+    const e = await ai.test(); return [e && e.kind, !!e?.broke, log.length];
+  };
+  const good = [200, { choices: [{ message: { content: "好" } }] }], err = (s, m) => [s, { error: { message: m } }];
+  assert.deepEqual(await run([good]), [null, false, 1]); assert.deepEqual(await run([err(500, "x"), good]), [null, false, 2]);
+  assert.deepEqual(await run([err(401, "Authentication failed")]), ["token", false, 1]); assert.deepEqual(await run(["断"]), ["network", false, 1]);
+  assert.deepEqual(await run([err(402, "no credits")]), ["limited", true, 1]); assert.deepEqual(await run([err(429, "Too many requests")]), ["limited", false, 3]);
+});

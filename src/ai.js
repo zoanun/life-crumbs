@@ -147,6 +147,27 @@ export class ModelScope {
     return null;
   }
 
+  // 设置里的“测试”：真的用一次，最多换三个模型。好用就返回 null，不好用返回原因
+  async test() {
+    const { book } = this;
+    let last = new AIError("none", "没有能用的模型");
+    try { if (book.stale() || !book.d.chat.length) await this.refresh(); } catch (e) { if (!book.d.chat.length) return e; }
+    for (const id of [...new Set([book.current("chat"), ...book.d.chat])].filter(Boolean).slice(0, 3)) {
+      try {
+        const j = await this.call("chat/completions", { method: "POST", body: { model: id, messages: [{ role: "user", content: "只回答一个字：好" }] } });
+        if (!j?.choices?.length) throw new AIError("temp", "没有回答");
+        book.ok(id);
+        return null;
+      } catch (e) {
+        if (e.kind === "token" || e.kind === "network") return e;
+        book.fail(id, e.kind || "temp", e.message);
+        last = e;
+        if (e.broke) break;
+      }
+    }
+    return last;
+  }
+
   analyze(text, tags, titles = []) {
     const force = declared(text);
     let again = force;
