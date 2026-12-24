@@ -106,7 +106,9 @@ export async function getRemote(adapter) {
   return (await git.getConfig({ fs: gitFs(adapter), dir: "/", path: REMOTE })) || "";
 }
 export async function setRemote(adapter, url) {
-  const o = { fs: gitFs(adapter), dir: "/" }, had = await git.getConfig({ ...o, path: REMOTE });
+  const o = { fs: gitFs(adapter), dir: "/" };
+  if (!url) return git.deleteRemote({ ...o, remote: "origin" });
+  const had = await git.getConfig({ ...o, path: REMOTE });
   if (had) return git.setConfig({ ...o, path: REMOTE, value: url });
   return git.addRemote({ ...o, remote: "origin", url });
 }

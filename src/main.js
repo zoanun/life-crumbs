@@ -10,6 +10,7 @@ import { safeTitle } from "./secret.js";
 import { HomeView, VIEW, linkUp } from "./view.js";
 import { Lightbox } from "./lightbox.js";
 import { readRepo, syncState } from "./sync.js";
+import { dayFolders, relinkData, relinkText } from "./folder.js";
 import { AutoSync } from "./autosync.js";
 import { lastSpan, sumKey, sumLines, sumPath } from "./sums.js";
 import { getRemote, gitClutter, parseRemote, setRemote, syncRepo, tidyRepo } from "./git.js";
@@ -18,7 +19,7 @@ import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
 import { SettingTab } from "./settings.js";
 
-const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
+const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
 const DAY_MS = 86400e3;
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
 const GIT_KEY = "life-log-git"; // git 令牌在本机密钥存储里的名字
@@ -115,7 +116,11 @@ export default class LifeLog extends Plugin {
     this.weather().catch(() => {});
     // 同步下来新的 config.json 后，一分钟内生效
     if (Date.now() > (this.configNext || 0)) { this.configNext = Date.now() + 60e3; this.readConfig(); }
-    if (this.canAuto() && navigator.onLine && !activeDocument.hidden) { if (this.auto.due({ jobs: this.queue.h.jobs.length })) this.syncNow(true); else if (this.auto.look()) this.syncNow(true, true); }
+    if (this.showSync() && this.hasGitToken() && navigator.onLine && !activeDocument.hidden) {
+      const { syncAfter, syncTimer, syncEvery } = this.settings;
+      if (syncAfter && this.auto.due({ jobs: this.queue.h.jobs.length })) this.syncNow(true);
+      else if (syncTimer && this.auto.look({ minutes: syncEvery, wait: syncAfter })) this.syncNow(true, true);
+    }
     const d = dayOf(new Date());
     if (d !== this.today) { this.today = d; this.refresh(); this.summaries(); }
   }
@@ -278,6 +283,7 @@ export default class LifeLog extends Plugin {
   async reindex() {
     this.days.clear(); this.sums.clear(); this.notes.clear();
     await Promise.all(this.app.vault.getMarkdownFiles().map((f) => this.loadDay(f)));
+    if (!this.days.size && !this.moving && (await this.followFolder())) return this.reindex();
     this.refresh();
   }
   reindexSoon(links) {
@@ -331,6 +337,50 @@ export default class LifeLog extends Plugin {
 
   // ---------- 写入 ----------
   serial(fn) { const p = this.lock.then(fn); this.lock = p.catch(() => {}); return p; }
+  // 日志文件夹改名：文件整个移过去，链接、待处理任务和撤销记录一起改。返回空字符串表示成功，否则是原因
+  moveFolder(to) {
+    return this.serial(async () => {
+      const { vault } = this.app, old = normalizePath(this.settings.folder), src = vault.getFolderByPath(old), all = vault.getFiles().filter((f) => f.path.startsWith(old + "/"));
+      this.moving = true;
+      try {
+        if (src && all.length) {
+          const same = all.find((f) => vault.getAbstractFileByPath(to + f.path.slice(old.length)));
+          if (same) return `“${to}”里已经有 ${same.path.slice(old.length + 1)}，没有移动`;
+          if (!vault.getAbstractFileByPath(to)) { if (to.includes("/")) await this.folder(to.slice(0, to.lastIndexOf("/"))); await vault.rename(src, to); }
+          else for (const f of all) { const p = to + f.path.slice(old.length); await this.folder(p.slice(0, p.lastIndexOf("/"))); await vault.rename(f, p); }
+        }
+        this.settings.folder = to;
+        const { jobs, undo } = this.data;
+        for (const j of jobs) Object.assign(j, relinkData(j, old, to)); // 队列里正拿着这些对象，就地改
+        for (const k of Object.keys(undo)) undo[k] = relinkData(undo[k], old, to);
+        await this.persist();
+        for (const f of vault.getMarkdownFiles()) {
+          const was = await vault.read(f), now = relinkText(was, old, to);
+          if (now === was) continue;
+          await vault.process(f, (c) => relinkText(c, old, to));
+          for (const u of Object.values(undo)) if (u.path === f.path && u.after === hash(was)) u.after = hash(now);
+        }
+        await this.persist();
+        return "";
+      } catch (e) { console.error("[生活日志] 移动日志文件夹", e); return `没有移完：${e.message}。再改一次名字会接着移`; } finally { this.moving = false; await this.reindex(); }
+    });
+  }
+  // 别的设备改了日志文件夹的名字，同步过来后跟着改。只认有我们编号的日志
+  async followFolder() {
+    const { vault } = this.app, found = [];
+    for (const [dir, paths] of dayFolders(vault.getMarkdownFiles().map((f) => f.path))) {
+      const f = vault.getFileByPath(paths[0]);
+      if (f && /^\^log-/m.test(await vault.cachedRead(f))) found.push(dir);
+    }
+    if (found.length !== 1 || found[0] === normalizePath(this.settings.folder)) return false;
+    const old = normalizePath(this.settings.folder);
+    this.settings.folder = found[0];
+    for (const j of this.data.jobs) Object.assign(j, relinkData(j, old, found[0]));
+    for (const k of Object.keys(this.data.undo)) this.data.undo[k] = relinkData(this.data.undo[k], old, found[0]);
+    await this.persist();
+    new Notice(`日志文件夹跟着改成了“${found[0]}”`);
+    return true;
+  }
   async folder(path) {
     let cur = "";
     for (const part of path.split("/")) {

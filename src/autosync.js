@@ -1,6 +1,6 @@
 // 记完自动同步：只管“什么时候该同步”，真正的同步在 git.js
 const MIN = 60e3;
-export const QUIET = MIN, WAIT_AI = 10 * MIN, RETRY = 5 * MIN, RETRY_HAND = 30 * MIN, LOOK = 10 * MIN;
+export const QUIET = MIN, WAIT_AI = 10 * MIN, RETRY = 5 * MIN, RETRY_HAND = 30 * MIN;
 
 export class AutoSync {
   dirtyAt = 0; // 最近一次有内容变化的时间，0 表示都传上去了
@@ -25,8 +25,8 @@ export class AutoSync {
     this.dirtyAt = this.before || (this.during.size ? now : 0);
     this.nextAt = now + (e.kind === "conflict" || e.kind === "token" || e.kind === "repo" ? RETRY_HAND : RETRY); // 要人处理的，别老试
   }
-  // 每十分钟看一次别的设备有没有传来新内容；自己正写着就等写完一起
-  look(now = Date.now()) { return !this.running && !this.dirtyAt && now >= this.nextAt && now - this.lastAt >= LOOK; }
+  // 定时同步。会自动上传的设备，自己有东西要传时就等它一起
+  look({ minutes, wait = true, now = Date.now() }) { return !this.running && !(wait && this.dirtyAt) && now >= this.nextAt && now - this.lastAt >= minutes * MIN; }
   // 停笔一分钟后才传；AI 还在补心情和配图就等它，最多等十分钟
   due({ jobs, now = Date.now() }) {
     return !this.running && !!this.dirtyAt && now >= this.nextAt && now - this.dirtyAt >= (jobs ? WAIT_AI : QUIET);

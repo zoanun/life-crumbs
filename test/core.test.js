@@ -1,4 +1,5 @@
 import test from "node:test";
+import { badFolder, dayFolders, relinkData, relinkText } from "../src/folder.js";
 import { AutoSync } from "../src/autosync.js";
 import { fit, lastSpan, spanOf, sumKey, sumLines, sumPath } from "../src/sums.js";
 import assert from "node:assert/strict";
@@ -308,6 +309,15 @@ test("记完自动同步：停笔一分钟才传，等 AI，拉下来的文件�
   a.begin(); a.touch("日志/c.md"); a.done(["日志/b.md"], T + 24 * m); assert.equal(due(T + 26 * m), true, "同步途中写的不漏");
   a.begin(); a.fail({ kind: "network", message: "连不上" }, T + 30 * m); assert.equal(a.error, "连不上"); assert.equal(due(T + 34 * m), false); assert.equal(due(T + 35 * m), true);
   a.begin(); a.fail({ kind: "conflict", message: "冲突" }, T + 40 * m); assert.equal(due(T + 60 * m), false); assert.equal(due(T + 70 * m), true); a.begin(); a.done([], T + 71 * m); assert.equal(a.error, ""); assert.equal(due(T + 99 * m), false);
-  const c = new AutoSync(); c.begin(T); assert.equal(c.look(T + 11 * m), false); c.done([], T); assert.equal(c.look(T + 9 * m), false); assert.equal(c.look(T + 10 * m), true); c.touch("日志/x.md", T + 10 * m); assert.equal(c.look(T + 10 * m + 1), false, "有东西要传就等它");
+  const c = new AutoSync(), L = (now, minutes = 10, wait = true) => c.look({ minutes, wait, now }); c.begin(T); assert.equal(L(T + 11 * m), false); c.done([], T); assert.equal(L(T + 9 * m), false); assert.equal(L(T + 10 * m), true); assert.equal(L(T + 10 * m, 30), false); assert.equal(L(T + 30 * m, 30), true); assert.equal(L(T + 5 * m, 5), true);
+  c.touch("日志/x.md", T + 10 * m); assert.equal(L(T + 10 * m + 1), false, "有东西要传就等它"); assert.equal(L(T + 10 * m + 1, 10, false), true, "关了自动上传，就靠定时的传");
   const b = new AutoSync(); b.begin(); b.fail({ kind: "network", message: "x" }, T); assert.equal(b.due({ jobs: 0, now: T + 99 * m }), false, "本来没有改动，失败了也不用反复试");
+});
+
+test("日志文件夹改名：名字检查、只改链接不改正文、任务和撤销记录、认出别的设备改的名字", () => {
+  for (const ok of ["随手记", "我的/日记", "Journal 2"]) assert.equal(badFolder(ok, "日志"), "", ok);
+  for (const bad of ["", "a:b", "a//b", ".x", "x.", "资料", "资料/日志", "日志/新", "日志", "a[b"]) assert.ok(badFolder(bad, "日志"), bad); assert.ok(badFolder("我的", "我的/日志")); assert.ok(badFolder("journal", "Journal"));
+  assert.equal(relinkText("看日志/2026 ![[日志/2026/附件/a.webp]] [[日志/2026/2026-12-24|昨天]] [[旧日志/x]]", "日志", "随手记"), "看日志/2026 ![[随手记/2026/附件/a.webp]] [[随手记/2026/2026-12-24|昨天]] [[旧日志/x]]");
+  assert.deepEqual(relinkData({ path: "日志/2026/a.md", text: "日志/这是正文", images: ["日志/2026/附件/a.webp"], n: 1, before: "![[日志/b]]", z: null }, "日志", "记"), { path: "记/2026/a.md", text: "日志/这是正文", images: ["记/2026/附件/a.webp"], n: 1, before: "![[记/b]]", z: null });
+  assert.deepEqual([...dayFolders(["记/2026/2026-12-24.md", "记/2026/2025-12-24.md", "a/b/2025/2025-01-01.md", "2026-12-24.md", "记/2026/附件/x.md"])], [["记", ["记/2026/2026-12-24.md"]], ["a/b", ["a/b/2025/2025-01-01.md"]]]);
 });

@@ -96,12 +96,12 @@ test("同步：上次提交了没传成，再同步时数量也说对", { concur
 test("仓库地址：认得出是哪家，不显示密码；能改，改完用填的用户名同步", { concurrency: true }, () => world(async ({ ph, wh, go, same }) => {
   const k = (u) => { const x = parseRemote(u); return x && [x.host, x.path, x.user, x.kind]; };
   assert.deepEqual(k("https://github.com/me/notes.git"), ["github.com", "me/notes", "me", "github"]); assert.deepEqual(k("https://gitee.com/team/notes"), ["gitee.com", "team/notes", "team", "gitee"]); assert.deepEqual(k("https://gitlab.example.com/a/b/c.git"), ["gitlab.example.com", "a/b/c", "a", "gitlab"]);
-  assert.deepEqual(k("https://bob:pa%40ss@git.x.top:27810/team/n.git"), ["git.x.top", "team/n", "bob", ""]); assert.equal(parseRemote("https://bob:pw@git.x.top:27810/team/n.git").url, "https://git.x.top:27810/team/n.git");
+  assert.deepEqual(k("https://bob:pa%40ss@git.example.com:8443/team/n.git"), ["git.example.com", "team/n", "bob", ""]); assert.equal(parseRemote("https://bob:pw@git.example.com:8443/team/n.git").url, "https://git.example.com:8443/team/n.git");
   for (const bad of ["", "git@github.com:me/notes.git", "ssh://git@x/me/n", "github.com/me/notes", "https://github.com/me"]) assert.equal(parseRemote(bad), null, bad);
   const a = adapterOf(ph), was = await getRemote(a); assert.equal(was, G(ph, "remote", "get-url", "origin"));
   await setRemote(a, "https://gitee.com/x/y.git"); assert.equal(G(ph, "remote", "get-url", "origin"), "https://gitee.com/x/y.git"); assert.match(G(ph, "config", "--get-all", "remote.origin.fetch"), /refs\/heads/);
-  G(ph, "remote", "remove", "origin"); assert.equal(await getRemote(a), ""); await assert.rejects(go(), (e) => e.kind === "repo" && /仓库地址/.test(e.message));
-  assert.equal(parseRemote("https://bob:pw@git.x.top/team/n.git").keep, "https://bob@git.x.top/team/n.git");
+  await setRemote(a, ""); assert.equal(G(ph, "remote"), ""); assert.equal(await getRemote(a), ""); await assert.rejects(go(), (e) => e.kind === "repo" && /仓库地址/.test(e.message));
+  assert.equal(parseRemote("https://bob:pw@git.example.com/team/n.git").keep, "https://bob@git.example.com/team/n.git");
   // 服务器只认某个用户名时：先用地址里的，再自动换 oauth2；都不对才说令牌不对
   const only = (name, seen) => async (q) => { const h = q.headers?.Authorization || q.headers?.authorization, n = h && atob(h.slice(6)).split(":")[0]; if (n) seen.add(n); if (n && n !== name) return { status: 401, headers: {}, arrayBuffer: new ArrayBuffer(0) }; if (h) q = { ...q, headers: { ...q.headers, Authorization: "Basic " + btoa("me:" + atob(h.slice(6)).split(":")[1]) } }; return request(q); };
   await setRemote(a, was); let seen = new Set(); wh("甲.md", "1\n"); await go({ request: only("me", seen) }); assert.deepEqual([...seen], ["me"]); same();

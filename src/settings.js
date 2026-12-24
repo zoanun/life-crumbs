@@ -1,5 +1,7 @@
-import { Platform, PluginSettingTab, Setting } from "obsidian";
-import { ModelModal } from "./modals.js";
+import { Notice, Platform, PluginSettingTab, Setting } from "obsidian";
+import { ConfirmModal, ModelModal } from "./modals.js";
+import { badFolder } from "./folder.js";
+import { NOTE_DIR } from "./notes.js";
 import { CityModal } from "./city.js";
 import { parseRemote } from "./git.js";
 
@@ -39,7 +41,23 @@ export class SettingTab extends PluginSettingTab {
     const city = new Setting(el).setName("常住城市").setDesc("选填，用来显示天气，只会发送这个地方的坐标。");
     city.addButton((b) => b.setButtonText(s.city || "选择城市").onClick(() => new CityModal(p, { place: s.city, done: async (c) => { b.setButtonText(c); await p.setCity(c); this.display(); } }).open()));
     if (s.city) city.addExtraButton((b) => b.setIcon("x").setTooltip("不显示天气").onClick(async () => { await p.setCity(""); this.display(); }));
-    new Setting(el).setName("日志文件夹").setDesc("改了以后，旧日志要自己移过去。").addText((t) => { t.setValue(s.folder); t.inputEl.onblur = async () => { const v = t.getValue().trim().replace(/^\/+|\/+$/g, ""); if (v && v !== s.folder) { s.folder = v; await p.persist(); await p.reindex(); } }; });
+    new Setting(el).setName("日志文件夹").setDesc("改名后，旧日志和图片会自动移过去，链接一起改好。别的设备同步后自动跟着改。").addText((t) => {
+      t.setValue(s.folder);
+      t.inputEl.setAttribute("aria-label", "日志文件夹");
+      t.inputEl.addEventListener("change", () => {
+        const v = t.getValue().trim().replace(/^\/+|\/+$/g, ""), old = s.folder;
+        t.setValue(old); // 移好了才显示新名字
+        if (v === old) return;
+        const bad = badFolder(v, old, NOTE_DIR);
+        if (bad) { new Notice(bad, 6000); return; }
+        const n = this.app.vault.getFiles().filter((f) => f.path.startsWith(old + "/")).length;
+        new ConfirmModal(this.app, `把“${old}”改成“${v}”？`, n ? `会移动 ${n} 个文件，并改好里面的链接。如果用 git 同步，先让别的设备都同步一次，免得它们没传的内容和这次改名冲突。` : "现在还没有日志，直接改名。", "移动", async () => {
+          const e = await p.moveFolder(v);
+          new Notice(e || `好了，日志已经在“${v}”里`, e ? 10000 : 4000);
+          this.display();
+        }).open();
+      });
+    });
   }
 
   look(el) {
@@ -66,13 +84,15 @@ export class SettingTab extends PluginSettingTab {
   sync(el) {
     const p = this.plugin, s = p.settings;
     if (!p.hasRepo) new Setting(el).setName("这个笔记库还没有用 git").setDesc("下面的功能只给已经用 git 同步的笔记库用。用别的方式同步的话，不用管这一页。");
-    new Setting(el).setName("首页显示同步按钮").setDesc("点一下就在 Obsidian 里同步，不用打开别的应用。用 git 的笔记库，手机默认显示，电脑默认不显示；每台设备各设各的。").addToggle((t) => t.setValue(p.showSync()).onChange(async (v) => { s.syncButton = v; await this.save(); this.display(); }));
+    new Setting(el).setName("首页显示同步按钮").setDesc("点一下就在 Obsidian 里同步，不用打开别的应用。用 git 的笔记库，手机默认显示，电脑默认不显示；每台设备各设各的。电脑上如果也装了 Git 插件，只开一个就行。").addToggle((t) => t.setValue(p.showSync()).onChange(async (v) => { s.syncButton = v; await this.save(); this.display(); }));
     if (p.showSync()) {
       this.gitAccess(el);
       this.toggle(el, "启动时同步一次", "打开 Obsidian 时自动同步。", "syncOnStart");
-      this.toggle(el, "自动同步", "停笔一分钟后自动传上去，AI 还在补心情和配图时会等它补完；每 10 分钟查一次别的设备有没有传来新内容。电脑上如果也装了 Git 插件，只开一个就行。", "syncAfter");
+      this.toggle(el, "记完自动上传", "停笔一分钟后自动传上去；AI 还在补心情和配图时，会等它补完。", "syncAfter");
+      new Setting(el).setName("定时同步").setDesc("每隔一段时间同步一次，拿到别的设备传来的新内容。没有新内容时不会弹提示。Obsidian 要开着。").addToggle((t) => t.setValue(s.syncTimer).onChange(async (v) => { s.syncTimer = v; await this.save(); this.display(); }));
+      if (s.syncTimer) new Setting(el).setName("多久同步一次").addDropdown((d) => d.addOptions({ 5: "5 分钟", 10: "10 分钟", 15: "15 分钟", 30: "30 分钟", 60: "1 小时" }).setValue(String(s.syncEvery)).onChange((v) => { s.syncEvery = Number(v); this.save(); }));
     }
-    this.toggle(el, "没同步时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。打开了“自动同步”的话，只有真的没传上去才提醒。", "syncAlert");
+    this.toggle(el, "没同步时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。打开了“记完自动上传”的话，只有真的没传上去才提醒。", "syncAlert");
     if (!p.showSync()) return;
     new Setting(el).setName("清理空间").setHeading();
     this.toggle(el, "自动整理 .git", "同步后检查，小文件攒多了就自动合并，笔记和图片不受影响。关掉的话只提醒，由你点。", "autoTidy");
@@ -85,21 +105,30 @@ export class SettingTab extends PluginSettingTab {
     const draw = () => {
       box.empty();
       const w = p.where(), a = new Setting(box).setName("仓库地址");
-      const say = (text, cls) => { a.descEl.empty(); a.descEl.createDiv({ text, cls }); a.descEl.createDiv({ text: "笔记库同步到哪个仓库，GitHub、Gitee、GitLab 或自己搭的都行。" }); };
-      if (w) say(`已连接 ${w.host}`, "ll-ok");
+      const say = (text, cls) => { a.descEl.empty(); a.descEl.createDiv({ text, cls }); a.descEl.createDiv({ text: "笔记库同步到哪个仓库，GitHub、Gitee、GitLab 或自己搭的都行。清空就是断开，不再同步；笔记和历史都还在，重新填上就能接着用。" }); };
+      if (w) say(w.kind ? `已填好，${{ github: "GitHub", gitee: "Gitee", gitlab: "GitLab" }[w.kind]}` : "已填好", "ll-ok");
       else if (!p.hasRepo) say("这个笔记库还没有用 git，要先在电脑上建好仓库", "ll-need");
       else say(p.remote ? "现在不是 https:// 开头的地址，同步按钮用不了" : "用同步按钮的话必填", "ll-need");
+      const shown = w?.url || p.remote || "";
+      let input;
       a.addText((t) => {
-        t.setPlaceholder("https://github.com/名字/仓库.git").setValue(w?.url || p.remote || "").setDisabled(!p.hasRepo);
-        t.inputEl.setAttribute("aria-label", "仓库地址");
-        t.inputEl.addEventListener("change", async () => {
-          const v = t.getValue().trim(), n = parseRemote(v);
-          if (v === (w?.url || p.remote || "")) return;
+        input = t.setPlaceholder("https://github.com/名字/仓库.git").setValue(shown).setDisabled(!p.hasRepo).inputEl;
+        Object.assign(input, { autocomplete: "off", spellcheck: false });
+        input.setAttribute("aria-label", "仓库地址");
+        input.addEventListener("change", async () => {
+          const v = input.value.trim(), n = parseRemote(v);
+          if (v === shown) return;
+          if (!v) {
+            await p.setRemote("");
+            draw();
+            return;
+          }
           if (!n) { say("地址要像 https://github.com/名字/仓库.git 这样，没有保存", "ll-need"); return; }
           await p.setRemote(n.named ? n.keep : v);
           draw();
         });
       });
+      this.eye(a, input);
       a.settingEl.addClass("ll-secret");
       this.gitToken(box, w);
     };
@@ -110,13 +139,23 @@ export class SettingTab extends PluginSettingTab {
     this.secret(el, "git 令牌", { get: () => p.gitToken(), set: (v) => p.setGitToken(v), describe: (d) => {
       const ok = p.hasGitToken();
       d.createDiv({ text: ok ? "已填好" : "用同步按钮的话必填", cls: ok ? "ll-ok" : "ll-need" });
-      const how = { github: ["GitHub", "https://github.com/settings/tokens", "，勾上 repo"], gitee: ["Gitee", "https://gitee.com/profile/personal_access_tokens", "，要能读写仓库"], gitlab: ["GitLab", `${w?.origin}/-/user_settings/personal_access_tokens`, "，勾上 write_repository"] }[w?.kind];
-      const x = d.createDiv({ text: how ? "在 " : `在${w ? " " + w.host + " " : "仓库所在网站"}的设置里新建访问令牌，要能读写仓库。` });
-      if (how) { x.createEl("a", { text: `${how[0]} 的令牌页面`, href: how[1] }); x.appendText(`新建${how[2]}。`); }
+      if (!ok) {
+        const how = { github: ["GitHub", "https://github.com/settings/tokens", "，勾上 repo"], gitee: ["Gitee", "https://gitee.com/profile/personal_access_tokens", "，要能读写仓库"], gitlab: ["GitLab", `${w?.origin}/-/user_settings/personal_access_tokens`, "，勾上 write_repository"] }[w?.kind];
+        const x = d.createDiv({ text: how ? "在 " : "在仓库所在网站的设置里新建访问令牌，要能读写仓库。" }); // 自己搭的不写出网址，免得截图时带出去
+        if (how) { x.createEl("a", { text: `${how[0]} 的令牌页面`, href: how[1] }); x.appendText(`新建${how[2]}。`); }
+      }
       d.createDiv({ text: "不是登录密码。只存在这台设备上，不会同步。" });
     } });
   }
-  // 输入框里显示成圆点，点眼睛才看得到。停笔一秒或离开输入框就保存，不用点按钮
+  // 平时显示成圆点，点眼睛才看得到
+  eye(setting, input) {
+    setting.addExtraButton((b) => {
+      const show = (on) => { input.type = on ? "text" : "password"; b.setIcon(on ? "eye-off" : "eye").setTooltip(on ? "隐藏" : "显示"); };
+      show(false);
+      b.onClick(() => show(input.type === "password"));
+    });
+  }
+  // 令牌输入框。停笔一秒或离开输入框就保存，不用点按钮
   secret(el, name, { get, set, describe }) {
     const x = new Setting(el).setName(name), state = () => { x.descEl.empty(); describe(x.descEl); };
     let input, timer;
@@ -129,11 +168,7 @@ export class SettingTab extends PluginSettingTab {
       input.addEventListener("input", () => { window.clearTimeout(timer); timer = window.setTimeout(save, 1000); });
       input.addEventListener("change", async () => { await save(); input.value = get(); });
     });
-    x.addExtraButton((b) => {
-      const show = (on) => { input.type = on ? "text" : "password"; b.setIcon(on ? "eye-off" : "eye").setTooltip(on ? "隐藏" : "显示"); };
-      show(false);
-      b.onClick(() => show(input.type === "password"));
-    });
+    this.eye(x, input);
     x.settingEl.addClass("ll-secret");
   }
 }

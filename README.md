@@ -57,7 +57,7 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 | ModelScope, `www.modelscope.cn` | Looking for available image models | Nothing from your journal |
 | Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
 | Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |
-| Your own Git server | The sync button is turned on: at startup, about a minute after you stop writing, every 10 minutes, and when you select the button | The files Git tracks in your vault |
+| Your own Git server | The sync button is turned on: at startup, about a minute after you stop writing, at the interval you choose, and when you select the button | The files Git tracks in your vault |
 
 - The ModelScope token and the Git token are kept in Obsidian's secret storage on each device. They are not written to your notes or synced.
 - You can instead put a `config.json` with `{"modelscopeToken": "..."}` in the plugin folder to share the token between devices. It is plain text, so only do this in a private repository.
