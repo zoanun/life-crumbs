@@ -26,6 +26,8 @@
 .lifelog.lifelog .ll-btn,.ll-comp.ll-comp .ll-btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 13px}
 .lifelog.lifelog .ll-btn.ll-main,.ll-comp.ll-comp .ll-btn.ll-main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .lifelog.lifelog .ll-link{background:transparent;border:0;padding:0;color:var(--accent)}.lifelog.lifelog .ll-link:hover{text-decoration:underline}
+.lifelog.lifelog .ll-link[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:0 7px}
+.lifelog.lifelog .ll-unf{display:inline-flex;align-items:center;gap:5px;color:var(--accent);border-color:var(--accent)}.ll-unf span{display:inline-flex}.ll-unf svg{width:14px;height:14px}
 .ll-sub{color:var(--sub);font-size:13px}.ll-warn{color:var(--text-error)}
 .ll-body{max-width:var(--w);margin:auto;padding:22px 24px 90px}
 .ll-hd{display:flex;align-items:flex-end;gap:22px;margin-bottom:22px}
@@ -47,7 +49,7 @@
 .ll-wd{font-size:14px;line-height:1.5}
 .ll-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:34px;align-items:start}
 .lifelog.lifelog .ll-sec{font-size:21px;font-weight:600;margin-bottom:12px}
-.ll-filter{display:flex;gap:10px;margin-bottom:12px;font-size:13px;color:var(--sub)}
+.ll-filter{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-bottom:12px;font-size:13px;color:var(--sub)}
 .ll-empty{color:var(--sub)}.lifelog.lifelog .ll-shelf-none{margin-bottom:24px}
 
 /* 输入框 */

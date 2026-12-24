@@ -221,6 +221,24 @@ export class HomeView extends ItemView {
     this.go(day);
     window.setTimeout(() => { const c = this.st?.querySelector(`[data-id="${id}"]`); if (c) { c.scrollIntoView({ block: "center" }); c.addClass("flash"); window.setTimeout(() => c.removeClass("flash"), 1800); } }, 150);
   }
+  // 标签和人名：点一下只看它，再点一下取消；正在看的那个高亮
+  picker(b, key, value) {
+    const on = this.filter?.key === key && this.filter.value === value;
+    b.setAttribute("aria-pressed", String(on));
+    if (on) b.setAttribute("aria-label", "再点一次取消筛选");
+    b.onclick = () => {
+      if (on) return this.unpick();
+      const s = this.contentEl.querySelector(".ll-scroll");
+      if (!this.filter) this.back = s.scrollTop; // 取消后回到原来看的地方
+      this.filter = { key, value }; this.find.value = ""; this.refresh();
+      if (this.left.getBoundingClientRect().top < s.getBoundingClientRect().top) this.left.scrollIntoView({ block: "start" });
+    };
+  }
+  unpick() {
+    const at = this.filter?.key === "search" ? null : this.back;
+    this.filter = null; this.back = null; this.find.value = ""; this.refresh();
+    if (at != null) this.contentEl.querySelector(".ll-scroll").scrollTop = at;
+  }
   go(day) { this.closeCal(); this.shelf = false; this.day = day === dayOf(new Date()) ? null : day; this.filter = null; this.refresh(); this.contentEl.querySelector(".ll-scroll").scrollTop = 0; }
 
   stream(day, today, rec) {
@@ -242,7 +260,9 @@ export class HomeView extends ItemView {
     el.createEl("h2", { text: f ? (f.key === "search" ? `搜索“${f.value}”` : f.key === "tags" ? `#${f.value}` : f.value) : day === today ? "今天" : human(day), cls: "ll-sec" });
     if (f) {
       const p = el.createDiv({ text: !total ? "没有找到，换个词试试。" : total > 60 ? `共 ${total} 条，显示最近 60 条。` : `共 ${total} 条。`, cls: "ll-filter" });
-      p.createEl("button", { text: "返回", cls: "ll-link" }).onclick = () => { this.filter = null; this.find.value = ""; this.refresh(); };
+      const b = p.createEl("button", { cls: "ll-btn ll-unf" });
+      setIcon(b.createSpan("ll-ic"), "x"); b.createSpan({ text: f.key === "search" ? "清空搜索" : "取消筛选" });
+      b.onclick = () => this.unpick();
     }
     this.st = el.createDiv("ll-stream");
     if (!list.length && !f) this.st.createEl("p", { text: day === today ? "写一句刚刚发生的事，就从这里开始。" : "这天没有记录。", cls: "ll-empty" });
@@ -317,7 +337,7 @@ export class HomeView extends ItemView {
       }
     }
     const g = x.createDiv("ll-tags");
-    for (const t of e.tags) g.createEl("button", { text: `#${t}`, cls: "ll-link" }).onclick = () => { this.filter = { key: "tags", value: t }; this.refresh(); };
+    for (const t of e.tags) this.picker(g.createEl("button", { text: `#${t}`, cls: "ll-link" }), "tags", t);
     const src = art ? (art.taskId ? "配图中…" : "配图排队中") : "";
     if (src) g.createSpan({ text: src, cls: "ll-src", attr: art?.error ? { title: art.error } : {} });
     if (!g.childElementCount) g.remove();
@@ -391,7 +411,7 @@ export class HomeView extends ItemView {
     const ppl = p.count("people").slice(0, 10);
     if (ppl.length) {
       const w = box("常出现的人").createDiv("ll-ppl");
-      for (const [n, c] of ppl) w.createEl("button", { text: `${n} ${c}`, cls: "ll-link" }).onclick = () => { this.filter = { key: "people", value: n }; this.refresh(); };
+      for (const [n, c] of ppl) this.picker(w.createEl("button", { text: `${n} ${c}`, cls: "ll-link" }), "people", n);
     }
   }
 

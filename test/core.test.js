@@ -321,3 +321,7 @@ test("日志文件夹改名：名字检查、只改链接不改正文、任务�
   assert.deepEqual(relinkData({ path: "日志/2026/a.md", text: "日志/这是正文", images: ["日志/2026/附件/a.webp"], n: 1, before: "![[日志/b]]", z: null }, "日志", "记"), { path: "记/2026/a.md", text: "日志/这是正文", images: ["记/2026/附件/a.webp"], n: 1, before: "![[记/b]]", z: null });
   assert.deepEqual([...dayFolders(["记/2026/2026-12-24.md", "记/2026/2025-12-24.md", "a/b/2025/2025-01-01.md", "2026-12-24.md", "记/2026/附件/x.md"])], [["记", ["记/2026/2026-12-24.md"]], ["a/b", ["a/b/2025/2025-01-01.md"]]]);
 });
+
+test("搜索：资料只有文字，没有附件和标签，也能搜", () => {
+  assert.equal(F.matches({ text: "张新春 属马\n人物 张新春" }, F.words("属马")), true); assert.equal(F.matches({ text: "张新春" }, F.words("李四")), false);
+});

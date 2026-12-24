@@ -144,6 +144,6 @@ export function moodPaint(list, angle = "90deg") {
 // 搜索：空格隔开的每个词都要出现，查原文、标签、人物和心情
 export const words = (q) => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^#/, "")).filter(Boolean))];
 export function matches(e, ws) {
-  const hay = [e.text, ...e.files.map(fileName), ...e.tags, ...e.people, e.mood].join("\n").toLowerCase();
+  const hay = [e.text, ...(e.files || []).map(fileName), ...(e.tags || []), ...(e.people || []), e.mood].join("\n").toLowerCase();
   return ws.length > 0 && ws.every((w) => hay.includes(w));
 }
