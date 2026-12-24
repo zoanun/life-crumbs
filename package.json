@@ -1,0 +1,18 @@
+{
+  "name": "life-crumbs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --inject:src/buffer-shim.js --external:obsidian --external:electron --format=cjs --target=es2021 --outfile=dist/main.js && node -e \"for(const f of ['manifest.json','styles.css'])require('fs').copyFileSync(f,'dist/'+f)\"",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "buffer": "^6.0.3",
+    "diff3": "^0.0.3",
+    "esbuild": "0.28.2",
+    "isomorphic-git": "^1.45.16"
+  },
+  "license": "MIT",
+  "description": "Jot down moments of your day, let AI add moods, tags and pictures, and see it all on a homepage. Chinese interface. 随手记下生活碎片，AI 自动补心情、标签和配图，汇成一个好看的首页。"
+}

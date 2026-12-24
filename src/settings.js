@@ -1,0 +1,89 @@
+import { Platform, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import { ModelModal } from "./modals.js";
+import { CityModal } from "./city.js";
+
+const TOKEN_URL = "https://modelscope.cn/my/myaccesstoken";
+const TABS = { base: "基本", look: "外观", ai: "AI 和资料", sync: "同步" };
+
+export class SettingTab extends PluginSettingTab {
+  constructor(app, plugin) { super(app, plugin); this.plugin = plugin; this.tab = "base"; }
+  display() {
+    const { containerEl: el } = this;
+    el.empty();
+    const bar = el.createDiv({ cls: "ll-tabs", attr: { role: "tablist" } });
+    for (const [key, name] of Object.entries(TABS)) {
+      const b = bar.createEl("button", { text: name, attr: { role: "tab", "aria-selected": String(key === this.tab) } });
+      b.onclick = () => { this.tab = key; this.display(); this.containerEl.querySelector(".ll-tabs [aria-selected=true]")?.focus(); };
+    }
+    this[this.tab](el.createDiv({ attr: { role: "tabpanel" } }));
+  }
+
+  async save() { await this.plugin.persist(); this.plugin.refresh(); }
+  toggle(el, name, desc, key) {
+    const s = this.plugin.settings;
+    return new Setting(el).setName(name).setDesc(desc).addToggle((t) => t.setValue(s[key]).onChange((v) => { s[key] = v; this.save(); }));
+  }
+
+  // 用之前要填的都在这里
+  base(el) {
+    const p = this.plugin, s = p.settings, env = Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY;
+    const token = new Setting(el).setName("魔搭 token").addComponent((c) => new SecretComponent(this.app, c).setValue(s.secret).onChange(async (v) => { s.secret = v || ""; p.queue.retryAll(); await this.save(); state(); }));
+    const state = () => {
+      const ok = !!p.token(), d = token.descEl;
+      d.empty();
+      d.createDiv({ text: ok ? "已填好" : "必填，填了 AI 才能用", cls: ok ? "ll-ok" : "ll-need" });
+      if (p.fileToken && !s.secret) d.createDiv({ text: "正在用插件文件夹里 config.json 的 token。在这里另选一个，就只在这台设备上用它。" });
+      else if (env && !s.secret) d.createDiv({ text: "正在用这台电脑的环境变量 MODELSCOPE_API_KEY。" });
+      else d.createDiv({ text: "存在本机的密钥存储里，不写进笔记，也不会同步。每台设备各填一次。" });
+      if (!ok) { const x = d.createDiv({ text: "免费，用魔搭账号到 " }); x.createEl("a", { text: "modelscope.cn", href: TOKEN_URL }); x.appendText(" 的“访问令牌”页面复制。"); }
+    };
+    state();
+    if (p.showSync()) this.gitToken(el);
+    const city = new Setting(el).setName("常住城市").setDesc("选填，用来显示天气，只会发送这个地方的坐标。");
+    city.addButton((b) => b.setButtonText(s.city || "选择城市").onClick(() => new CityModal(p, { place: s.city, done: async (c) => { b.setButtonText(c); await p.setCity(c); this.display(); } }).open()));
+    if (s.city) city.addExtraButton((b) => b.setIcon("x").setTooltip("不显示天气").onClick(async () => { await p.setCity(""); this.display(); }));
+    new Setting(el).setName("日志文件夹").setDesc("改了以后，旧日志要自己移过去。").addText((t) => { t.setValue(s.folder); t.inputEl.onblur = async () => { const v = t.getValue().trim().replace(/^\/+|\/+$/g, ""); if (v && v !== s.folder) { s.folder = v; await p.persist(); await p.reindex(); } }; });
+  }
+
+  look(el) {
+    const s = this.plugin.settings;
+    new Setting(el).setName("首页风格").addDropdown((d) => d.addOptions({ journal: "手账", magazine: "杂志", board: "看板" }).setValue(s.skin).onChange((v) => { s.skin = v; this.save(); }));
+    new Setting(el).setName("图片大小").setDesc("图片平时显示多高（像素），点一下会放大。笔记里的图片是这个数的 1.6 倍。").addSlider((x) => x.setLimits(120, 400, 20).setValue(s.imgSize).setDynamicTooltip().onChange((v) => { s.imgSize = v; this.save(); }));
+    this.toggle(el, "启动时打开首页", "", "openOnStart");
+  }
+
+  ai(el) {
+    const p = this.plugin, s = p.settings;
+    new Setting(el).setName("AI 模型").setDesc("查看正在用的模型，或重新查找。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
+    new Setting(el).setName("配图").setHeading();
+    this.toggle(el, "自动配图", "没放照片的记录，会在后台生成一张。修改原文并点确定后，会按新内容重画。两张之间至少隔一分钟，遇到限流会换模型或稍后再试。", "autoImage");
+    new Setting(el).setName("每天最多自动配图").setDesc("超过的记录照样有心情和标签，只是不画图。").addSlider((x) => x.setLimits(1, 10, 1).setValue(s.maxImages).setDynamicTooltip().onChange((v) => { s.maxImages = v; this.save(); }));
+    new Setting(el).setName("资料").setHeading();
+    this.toggle(el, "自动整理资料", "整条内容纯粹在介绍一个人、一件物品或一个概念时，搬到“资料”文件夹，按类别保存。写明“这个是资料”的，不管内容是什么都会搬，关掉这个开关也一样。同一个再介绍一次，会合并成最新的一份，冲突的以新的为准，并记进冲突日志。日志里留一行链接，30 天内可以移回来。", "autoNote");
+    new Setting(el).setName("小结").setDesc("记了 3 条以上才写，私密记录不会用到。").setHeading();
+    this.toggle(el, "每周小结", "写刚过去的周一到周日。", "weekly");
+    this.toggle(el, "每月小结", "写上个月，1 日到最后一天。", "monthly");
+    this.toggle(el, "每年小结", "写去年，1 月 1 日到 12 月 31 日。", "yearly");
+  }
+
+  sync(el) {
+    const p = this.plugin, s = p.settings;
+    if (!p.hasRepo) new Setting(el).setName("这个笔记库还没有用 git").setDesc("下面的功能只给已经用 git 同步的笔记库用。用别的方式同步的话，不用管这一页。");
+    new Setting(el).setName("首页显示同步按钮").setDesc("点一下就在 Obsidian 里同步，不用打开别的应用。用 git 的笔记库，手机默认显示，电脑默认不显示；每台设备各设各的。").addToggle((t) => t.setValue(p.showSync()).onChange(async (v) => { s.syncButton = v; await this.save(); this.display(); }));
+    if (p.showSync()) {
+      this.gitToken(el);
+      this.toggle(el, "启动时同步一次", "打开 Obsidian 时自动同步。", "syncOnStart");
+    }
+    this.toggle(el, "同步失败时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。", "syncAlert");
+    if (!p.showSync()) return;
+    new Setting(el).setName("清理空间").setHeading();
+    this.toggle(el, "自动整理 .git", "同步后检查，小文件攒多了就自动合并，笔记和图片不受影响。关掉的话只提醒，由你点。", "autoTidy");
+    new Setting(el).setName("整理 .git").setDesc("不想等自动整理，可以现在就做。").addButton((b) => b.setButtonText("现在整理").onClick(() => p.tidyGit()));
+    if (Platform.isMobile) new Setting(el).setName("手机保留多久的历史").setDesc("整理时，把更早的旧版本从手机上清掉，省空间。现有的笔记和图片一样不少；电脑和服务器上的历史不受影响。还有内容没传上去时不会清。").addDropdown((d) => d.addOptions({ 3: "3 个月", 6: "6 个月", 12: "12 个月", 24: "24 个月", 0: "全部保留" }).setValue(String(s.keepMonths)).onChange((v) => { s.keepMonths = Number(v); this.save(); }));
+  }
+  gitToken(el) {
+    const p = this.plugin, ok = p.hasGitToken(), x = new Setting(el).setName("git 令牌").addButton((b) => b.setButtonText(ok ? "更换" : "填写").onClick(() => p.askGitToken()));
+    x.descEl.createDiv({ text: ok ? "已填好" : "用同步按钮的话必填", cls: ok ? "ll-ok" : "ll-need" });
+    x.descEl.createDiv({ text: "要有笔记仓库的读写权限。只存在这台设备上，不会同步。" });
+  }
+}

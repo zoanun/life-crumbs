@@ -1,0 +1,97 @@
+import { fileName, isPic } from "./format.js";
+
+// 资料：把纯介绍性的记录存成 资料/类别/名称.md，一条一段，同名的往后加
+export const KINDS = ["人物", "物品", "概念"];
+export const NOTE_DIR = "资料";
+const HEAD = /^## (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\s*$/;
+const ID = /^\^(log-\d{8}-\d{6}(?:-\d+)?)\s*$/;
+// 单独一行的图片，或指向附件文件夹的链接
+const IMG = /^(?:!\[\[([^\]|]+)(?:\|[^\]]*)?|\[\[([^\]|]*\/附件\/[^\]|]+)\|[^\]]*)\]\]\s*$/;
+export const isMedia = (l) => IMG.test(l.trim());
+const embed = (p) => (isPic(p) || !p.includes("/附件/") ? `![[${p}]]` : `[[${p}|${fileName(p)}]]`);
+const PRIV = /^私密:: 是\s*$/;
+const special = (l) => HEAD.test(l) || ID.test(l) || IMG.test(l) || PRIV.test(l);
+
+// 放在资料末尾的小块，由插件显示“提到它的日志”，内容固定，不会引起同步冲突
+export const BLOCK = "```life-log\n相关日志\n```";
+
+// 原文有没有提到这个名称。英文按整词算，避免 cat 命中 category
+export function mentions(text, title) {
+  if (title.length < 2) return false;
+  if (/^[\x20-\x7e]+$/.test(title)) return new RegExp(`(^|[^a-z0-9])${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`, "i").test(text);
+  return text.includes(title);
+}
+
+// 原文提到了这些叫法里的哪些。names 第一个是正式名称；两个字的人的别名可能也是普通词（如“石头”），要 sure(别名) 确认是指人才算
+export const shortAlias = (n, i, person) => person && i > 0 && n.length < 3;
+export const called = (text, names, person, sure) => names.filter((n, i) => mentions(text, n) && (!shortAlias(n, i, person) || sure(n)));
+
+export const cleanTitle = (t) => String(t ?? "").replace(/[\\/:*?"<>|#^[\]\n\r]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 40).trim();
+
+// 用户明说“这个是资料”“存到资料里”“资料：…”。只认单独成句的说法，“今天在找资料”“这是资料室”不算；别的说法交给 AI 认
+const SELF = "(?:这|以下|下面|上面|以上)(?:个|条|些|段|份)?(?:内容|信息|东西|记录)?";
+const SAY = `${SELF}(?:都|就|也)?(?:是|算是|算|属于|当作|当|作为)(?:一?[条份个])?资料|(?:请|麻烦|帮我|给我)*(?:把|将)?(?:${SELF})?(?:请|帮我|给我|都)*(?:存|记|放|归类|归档|归|收录|收|保存|加|写|整理)(?:(?:到|进|入|在|成|为)(?:我的)?资料(?:库|里面|里|中)?|资料(?:里面|里))(?:去)?`;
+const DECLARE = new RegExp(`(^|[\\s，。、；：！？,.;:!?（(【])(?:${SAY})(?:啊|哦|吧|哈|呀|来的)?($|[\\s，。、；：！？,.;:!?）)】])`, "g");
+const LABEL = /^\s*资料\s*[:：\n]|[（(【[]资料[】\])）]|(^|\s)#资料(?=\s|$)/g;
+// 去掉“这个是资料”这类话，剩下的才是要存的内容
+export function stripDeclare(text) {
+  // 前后的标点留一个：换行优先，其次句号
+  const t = text.replace(LABEL, "").replace(DECLARE, (_, a, b) => [a, b].find((x) => x === "\n") || [a, b].find((x) => /[。！？.!?]/.test(x)) || (a && b && !/[（(【]/.test(a) ? a : ""));
+  return t === text ? text : t.replace(/^[\s，。、；：！？,.;:!?]+|[\s，、；：,;:]+$/g, "") || text;
+}
+export const declared = (text) => stripDeclare(text) !== text;
+
+const LOG = "## 冲突日志";
+
+// 资料文件 = 属性 + 正文（只有最新内容，用户可以随便改）+ 冲突日志 + 等待合并的新内容 + 相关日志
+export function splitNote(content) {
+  const text = content.replace(/\r\n/g, "\n"), fm = text.match(/^---\n[\s\S]*?\n---\n?/)?.[0] || "";
+  const lines = text.slice(fm.length).replace(BLOCK, "").split("\n"), body = [], records = [], conflicts = [];
+  let inLog = false;
+  for (let i = 0; i < lines.length; i++) {
+    const h = lines[i].match(HEAD), end = h ? lines.findIndex((l, n) => n > i && (ID.test(l) || HEAD.test(l))) : -1;
+    if (h && end > 0 && ID.test(lines[end])) {
+      const r = { day: h[1], time: h[2], id: lines[end].match(ID)[1], text: "", images: [], private: false }, t = lines.slice(i + 1, end);
+      while (t.length && (!t.at(-1).trim() || IMG.test(t.at(-1)) || PRIV.test(t.at(-1)))) { const l = t.pop(), m = l.match(IMG); if (m) r.images.unshift(m[1] || m[2]); if (PRIV.test(l)) r.private = true; }
+      r.text = t.map((x) => (x[0] === "\\" && special(x.slice(1)) ? x.slice(1) : x)).join("\n").trim();
+      records.push(r);
+      inLog = false; i = end;
+    } else if (lines[i].trim() === LOG) inLog = true;
+    else if (inLog && /^#{1,6} /.test(lines[i])) { inLog = false; body.push(lines[i]); }
+    else if (inLog) { if (lines[i].trim()) conflicts.push(lines[i].trim()); }
+    else body.push(lines[i]);
+  }
+  return { fm, body: body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), conflicts: [...new Set(conflicts)], records };
+}
+export function joinNote({ fm, body, conflicts, records }) {
+  const rec = (r) => [`## ${r.day} ${r.time}`, r.text.split("\n").map((l) => (special(l) ? "\\" + l : l)).join("\n"), "", ...r.images.map(embed), ...(r.private ? ["私密:: 是"] : []), `^${r.id}`].join("\n");
+  return fm + "\n" + [body, conflicts.length ? `${LOG}\n${conflicts.join("\n")}` : "", ...records.map(rec), BLOCK].filter(Boolean).join("\n\n") + "\n";
+}
+export const bodyOf = (r) => [r.text, ...r.images.map(embed)].filter(Boolean).join("\n");
+export const waiting = (n) => n.records.filter((r) => !r.private);
+
+// 新内容：资料是空的就直接当正文，否则先排在后面等合并。私密的单独放着，永远不参与合并
+export function putRecord(n, r) {
+  if (n.records.some((x) => x.id === r.id)) return n;
+  return !r.private && !n.body && !waiting(n).length ? { ...n, body: bodyOf(r) } : { ...n, records: [...n.records, r] };
+}
+
+const grams = (s) => { const t = s.replace(/[\s，。、；：！？,.;:!?\-—()（）“”"']/g, ""); return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)); };
+// 套用 AI 的合并结果。旧正文里没被新内容或冲突日志覆盖到的句子补回来，免得悄悄丢失
+export function applyMerge(n, { facts, conflicts }) {
+  const used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => r.images.map(embed))])];
+  const have = new Set(grams([...facts, ...conflicts.map((c) => `${c.what}${c.old}`)].join("|")));
+  const lost = n.body.split("\n").filter((l) => l.trim() && !IMG.test(l)).flatMap((l) => l.replace(/^\s*[-*] /, "").split(/(?<=[。；！？])/)).map((x) => x.trim().replace(/[。；]$/, "")).filter((x) => { const g = grams(x); return g.length > 1 && g.filter((y) => have.has(y)).length / g.length < 0.4; });
+  return {
+    ...n, body: [...[...facts, ...lost].map((f) => `- ${f}`), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
+    conflicts: [...n.conflicts, ...conflicts.map((c) => `- ${day} ${c.what}：${c.old} → ${c.new}`)], records: n.records.filter((r) => r.private),
+  };
+}
+
+// 笔记属性里的别名（Obsidian 自带的 aliases），两种写法都认
+export function getAliases(content) {
+  const fm = content.replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/)?.[1] || "", m = fm.match(/^aliases:[ \t]*(.*)((?:\n[ \t]*- .*)*)/m);
+  if (!m) return [];
+  const raw = m[2] ? m[2].split("\n").map((l) => l.replace(/^\s*- /, "")) : m[1].replace(/^\[|\]$/g, "").split(",");
+  return [...new Set(raw.map((x) => x.trim().replace(/^(["'])(.*)\1$/, "$2")).filter(Boolean))];
+}

@@ -1,0 +1,149 @@
+// 日志文件的读写。每条记录：## 时间 → 原文 → 图片和属性 → ^log-编号
+// 按习惯配色：开心黄、平静青、充实绿、感动粉、疲惫灰、焦虑紫、难过蓝、生气红；已核对两两区分度，色弱也能分
+import { tidy } from "./mdtools.js";
+
+export const MOODS = {
+  开心: "#d9a800", 平静: "#3ab5ce", 充实: "#3e982f", 感动: "#f47a9b",
+  疲惫: "#787573", 焦虑: "#8f40cf", 难过: "#205490", 生气: "#b0241f",
+};
+const HEAD = /^## (\d{2}:\d{2})\s*$/;
+const ID = /^\^(log-\d{8}-\d{6}(?:-\d+)?)\s*$/;
+const IMG = /^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]\s*$/;
+const PROP = /^(心情|标签|人物|私密|手动|资料|相关|附件)::[ \t]*(.*)$/;
+// 图片直接显示，别的文件只放链接。附件存成“编号-原名”，显示时去掉编号
+export const isPic = (p) => /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(p);
+export const fileName = (p) => p.slice(p.lastIndexOf("/") + 1).replace(/^\d{8}-\d{6}(?:-\d+)?(?:-p\d+)?-/, "");
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+
+export const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const timeOf = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export function newId(d, taken = new Set()) {
+  const base = `log-${dayOf(d).replaceAll("-", "")}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+  return id;
+}
+
+export function cleanTag(t) {
+  return String(t ?? "").trim().replace(/^#+/, "").replace(/[\s,，、#.。!！?？:：;；()（）"'“”]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+// 原文里若正好有一行长得像记录标题或编号，加反斜杠避免把文件拆乱，读取时还原
+const esc = (s) => s.split("\n").map((l) => (HEAD.test(l) || ID.test(l) || PROP.test(l) || IMG.test(l) ? "\\" + l : l)).join("\n");
+const unesc = (s) => s.split("\n").map((l) => (l[0] === "\\" && [HEAD, ID, PROP, IMG].some((r) => r.test(l.slice(1))) ? l.slice(1) : l)).join("\n");
+
+export function parseDay(content) {
+  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  const entries = [];
+  let cur = null;
+  const close = (end) => {
+    if (!cur) return;
+    entries.push(readEntry(cur, lines.slice(cur.start + 1, end)));
+    entries.at(-1).end = end;
+    cur = null;
+  };
+  lines.forEach((line, i) => {
+    const h = line.match(HEAD);
+    if (h) { close(i); cur = { start: i, time: h[1], id: null }; return; }
+    const id = cur && line.match(ID);
+    if (id) { cur.id = id[1]; close(i + 1); }
+  });
+  close(lines.length);
+  return entries;
+}
+
+function readEntry({ start, time, id }, body) {
+  const e = { id, time, start, text: "", images: [], files: [], mood: "", tags: [], people: [], private: false, manual: [], note: "", links: [] };
+  let end = body.length;
+  if (id) end--; // 去掉编号行
+  // 属性在末尾，从下往上读，碰到普通文字就停
+  while (end > 0) {
+    const l = body[end - 1], p = l.match(PROP), m = l.match(IMG);
+    if (p) {
+      const v = p[2].trim();
+      if (p[1] === "心情") e.mood = v;
+      else if (p[1] === "标签") e.tags = v.split(/\s+/).map(cleanTag).filter(Boolean);
+      else if (p[1] === "人物") e.people = v.split(/[、,，]\s*/).filter(Boolean);
+      else if (p[1] === "资料") e.note = v.replace(/^\[\[|\]\]$/g, "").split("|")[0];
+      else if (p[1] === "相关") e.links = [...v.matchAll(/\[\[([^\]|]+)/g)].map((x) => x[1]);
+      else if (p[1] === "附件") e.files = [...v.matchAll(/\[\[([^\]|]+)/g)].map((x) => x[1]);
+      else if (p[1] === "私密") e.private = v === "是";
+      else e.manual = v.split(/\s+/).filter(Boolean);
+    } else if (m) e.images.unshift(m[1]);
+    else if (l.trim()) break;
+    end--;
+  }
+  e.text = tidy(unesc(body.slice(0, end).join("\n")));
+  return e;
+}
+
+export function writeEntry(e) {
+  const out = [`## ${e.time}`];
+  if (e.text) out.push(esc(e.text), "");
+  for (const i of e.images) out.push(`![[${i}]]`);
+  if (e.files.length) out.push(`附件:: ${e.files.map((f) => `[[${f}|${fileName(f)}]]`).join("、")}`);
+  if (e.mood) out.push(`心情:: ${e.mood}`);
+  if (e.tags.length) out.push(`标签:: ${e.tags.map((t) => "#" + t).join(" ")}`);
+  if (e.people.length) out.push(`人物:: ${e.people.join("、")}`);
+  if (e.note) out.push(`资料:: [[${e.note}]]`);
+  if (e.links.length) out.push(`相关:: ${e.links.map((l) => `[[${l}]]`).join(" ")}`);
+  if (e.private) out.push("私密:: 是");
+  if (e.manual.length) out.push(`手动:: ${e.manual.join(" ")}`);
+  if (e.id) out.push(`^${e.id}`);
+  return out.join("\n");
+}
+
+export const blankEntry = (o) => ({ id: null, time: "", text: "", images: [], files: [], mood: "", tags: [], people: [], private: false, manual: [], note: "", links: [], ...o });
+
+export function appendEntry(content, e) {
+  const body = content.replace(/\s+$/, "");
+  return (body ? body + "\n\n" : "") + writeEntry(e) + "\n";
+}
+
+// 只重写这一条，文件其余部分原样保留。fn 返回 null 表示删除，返回 undefined 表示不改
+export function updateEntry(content, id, fn) {
+  const text = content.replace(/\r\n/g, "\n");
+  const e = parseDay(text).find((x) => x.id === id);
+  if (!e) return content;
+  const next = fn({ ...e, images: [...e.images], files: [...e.files], tags: [...e.tags], people: [...e.people], manual: [...e.manual] });
+  if (next === undefined) return content;
+  const lines = text.split("\n");
+  const rest = lines.slice(e.end);
+  if (next === null) while (rest.length > 1 && !rest[0].trim()) rest.shift();
+  return [...lines.slice(0, e.start), ...(next ? writeEntry(next).split("\n") : []), ...rest].join("\n");
+}
+
+export function hash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+// 一条记录最多两个心情，存成“开心、难过”
+export const moodsOf = (e) => [...new Set(String(e.mood || "").split(/[、,，\s]+/))].filter((m) => Object.hasOwn(MOODS, m)).slice(0, 2);
+
+// 一天里最多的两种心情和各自份量；一样多时较晚的在前。一条有两个心情就各算一半
+export function dayMoods(entries) {
+  const n = new Map();
+  for (const e of [...entries].reverse().sort((a, b) => b.time.localeCompare(a.time))) {
+    const ms = moodsOf(e);
+    for (const m of ms) n.set(m, (n.get(m) || 0) + 1 / ms.length);
+  }
+  return [...n].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([mood, weight]) => ({ mood, weight }));
+}
+
+// 心情颜色：两种就按比例从中间切开。少的那种至少占三成，不然小格子里看不见
+export function moodPaint(list, angle = "90deg") {
+  if (!list.length) return "";
+  const [a, b] = list;
+  if (!b) return MOODS[a.mood];
+  const cut = Math.round(Math.min(0.7, a.weight / (a.weight + b.weight)) * 100);
+  return `linear-gradient(${angle}, ${MOODS[a.mood]} ${cut}%, ${MOODS[b.mood]} ${cut}%)`;
+}
+
+// 搜索：空格隔开的每个词都要出现，查原文、标签、人物和心情
+export const words = (q) => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^#/, "")).filter(Boolean))];
+export function matches(e, ws) {
+  const hay = [e.text, ...e.files.map(fileName), ...e.tags, ...e.people, e.mood].join("\n").toLowerCase();
+  return ws.length > 0 && ws.every((w) => hay.includes(w));
+}
