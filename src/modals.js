@@ -5,7 +5,7 @@ import { toolbar } from "./toolbar.js";
 import { richSwitch } from "./rich.js";
 import { IMAGE_MODELS } from "./models.js";
 import { KINDS, cleanTitle } from "./notes.js";
-import { MOODS, dayOf } from "./format.js";
+import { MOODS, dayOf, timeOf } from "./format.js";
 
 export class CaptureModal extends Modal {
   constructor(plugin, saved) { super(plugin.app); this.plugin = plugin; this.saved = saved; }
@@ -98,6 +98,15 @@ export class ConfirmModal extends Modal {
   }
 }
 
+// 今天 11:40、昨天 08:05、12月20日 09:30；不是今年的带上年份
+function when(ms) {
+  if (!ms) return "还没用过";
+  const d = new Date(ms), now = new Date(), y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  const day = dayOf(d), [Y, M, D] = day.split("-").map(Number);
+  return `${day === dayOf(now) ? "今天" : day === dayOf(y) ? "昨天" : `${Y === now.getFullYear() ? "" : Y + "年"}${M}月${D}日`} ${timeOf(d)}`;
+}
+
 export class ModelModal extends Modal {
   constructor(plugin) { super(plugin.app); this.plugin = plugin; }
   onOpen() { this.modalEl.addClass("ll-modal", "ll-wide"); this.titleEl.setText("AI 模型"); this.draw(); }
@@ -107,19 +116,18 @@ export class ModelModal extends Modal {
     el.createEl("p", { text: "优先用 DeepSeek，其次 Qwen，再用魔搭上的其他模型。当前模型不能用时会自动换下一个。" });
     if (!p.token()) el.createEl("p", { text: "还没有填写魔搭 token。", cls: "ll-warn" });
     const t = el.createDiv("ll-tbl").createEl("table"), h = t.createEl("thead").createEl("tr");
-    for (const x of ["模型", "用途", "首次发现可用", "最近确认可用", "状态"]) h.createEl("th", { text: x });
+    for (const x of ["模型", "用途", "上次使用", "状态"]) h.createEl("th", { text: x });
     const b = t.createEl("tbody");
     for (const kind of ["chat", "image"]) {
       const ids = book.d[kind], cur = book.current(kind);
       // 不可用的不列出来；偶尔出错但以前成功过的还留着
       const show = ids.filter((id, i) => { const x = rec[id]; return x?.state ? x.state !== "gone" && (x.state !== "temp" || x.firstOk) : i < (kind === "chat" ? 8 : IMAGE_MODELS.length); });
-      if (!show.length) b.createEl("tr").createEl("td", { text: kind === "chat" ? "现在没有能用的文字模型，会自动再找" : "现在没有能用的配图模型，会自动再找", attr: { colspan: "5" } });
+      if (!show.length) b.createEl("tr").createEl("td", { text: kind === "chat" ? "现在没有能用的文字模型，会自动再找" : "现在没有能用的配图模型，会自动再找", attr: { colspan: "4" } });
       for (const id of show) {
-        const r = rec[id] || {}, date = (x) => (x ? dayOf(new Date(x)) : "还没有");
-        const wait = r.until > Date.now();
-        const state = id === cur ? "使用中" : !r.state ? "没试过" : r.state === "ok" ? "备用" : { limited: "限流", temp: "出错" }[r.state] + (wait ? "" : "，会再试");
+        const r = rec[id] || {};
+        const state = id === cur ? "使用中" : (r.until > Date.now() && { limited: "限流", temp: "出错" }[r.state]) || "备用";
         const tr = b.createEl("tr");
-        for (const x of [id.split("/")[1], kind === "chat" ? "心情、标签" : "配图", date(r.firstOk), date(r.lastOk), state]) tr.createEl("td", { text: x });
+        for (const x of [id.split("/")[1], kind === "chat" ? "心情、标签" : "配图", when(r.lastOk), state]) tr.createEl("td", { text: x });
         if (r.error) tr.title = r.error;
       }
     }

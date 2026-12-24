@@ -283,8 +283,8 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 @media(max-width:600px){
  .ll-row .ll-hint{order:9;flex-basis:100%}.ll-comp.ll-comp .ll-main{margin-left:auto}
  .ll-tbl thead{display:none}.ll-tbl tr{display:grid;grid-template-columns:1fr auto;padding:8px 0;border-bottom:1px solid var(--line)}
- .ll-tbl td{border:0;padding:1px 0;grid-column:1/-1}.ll-tbl td:nth-child(1){font-weight:600;grid-column:1}.ll-tbl td:nth-child(5){grid-area:1/2}
- .ll-tbl td:nth-child(3)::before{content:"首次发现可用 "}.ll-tbl td:nth-child(4)::before{content:"最近确认可用 "}
+ .ll-tbl td{border:0;padding:1px 0;grid-column:1/-1}.ll-tbl td:nth-child(1){font-weight:600;grid-column:1}.ll-tbl td:nth-child(4){grid-area:1/2}
+ .ll-tbl td:nth-child(3)::before{content:"上次使用："}
 }
 @media(prefers-reduced-motion:no-preference){.lifelog[data-skin=journal] .ll-e:hover{transform:none;transition:transform .2s}}
 /* 同步按钮和下方进度框 */
