@@ -118,7 +118,8 @@ export default class LifeLog extends Plugin {
     this.weather().catch(() => {});
     // 同步下来新的 config.json 后，一分钟内生效
     if (Date.now() > (this.configNext || 0)) { this.configNext = Date.now() + 60e3; this.readConfig(); }
-    if (this.showSync() && this.hasGitToken() && navigator.onLine && !activeDocument.hidden) {
+    // 手机切到后台会被系统暂停，不在那时同步；电脑上被别的窗口挡住也算“看不见”，照样要同步
+    if (this.showSync() && this.hasGitToken() && navigator.onLine && !(Platform.isMobile && activeDocument.hidden)) {
       const { syncAfter, syncTimer, syncEvery } = this.settings;
       if (syncAfter && this.auto.due({ jobs: this.queue.h.jobs.length })) this.syncNow(true);
       else if (syncTimer && this.auto.look({ minutes: syncEvery, wait: syncAfter })) this.syncNow(true, true);

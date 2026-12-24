@@ -90,7 +90,7 @@ export class SettingTab extends PluginSettingTab {
       this.gitAccess(el);
       this.toggle(el, "启动时同步一次", "打开 Obsidian 时自动同步。", "syncOnStart");
       this.toggle(el, "记完自动上传", "停笔一分钟后自动传上去；AI 还在补心情和配图时，会等它补完。", "syncAfter");
-      new Setting(el).setName("定时同步").setDesc("每隔一段时间同步一次，拿到别的设备传来的新内容。没有新内容时不会弹提示。Obsidian 要开着。").addToggle((t) => t.setValue(s.syncTimer).onChange(async (v) => { s.syncTimer = v; await this.save(); this.display(); }));
+      new Setting(el).setName("定时同步").setDesc("每隔一段时间同步一次，拿到别的设备传来的新内容。没有新内容时不会弹提示。电脑上 Obsidian 开着就行，手机要在前台。").addToggle((t) => t.setValue(s.syncTimer).onChange(async (v) => { s.syncTimer = v; await this.save(); this.display(); }));
       if (s.syncTimer) new Setting(el).setName("多久同步一次").addDropdown((d) => d.addOptions({ 5: "5 分钟", 10: "10 分钟", 15: "15 分钟", 30: "30 分钟", 60: "1 小时" }).setValue(String(s.syncEvery)).onChange((v) => { s.syncEvery = Number(v); this.save(); }));
     }
     this.toggle(el, "没同步时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。打开了“记完自动上传”的话，只有真的没传上去才提醒。", "syncAlert");
