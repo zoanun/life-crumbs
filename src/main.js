@@ -175,7 +175,7 @@ export default class LifeLog extends Plugin {
     this.data.limitDay = d; this.persist();
     const f = createFragment();
     f.createDiv({ text: "AI 暂时用不了，可能是今天的魔粒用完了，或者还没领。每天要登录一次魔搭才会发。" });
-    this.creditLink(f.createDiv(), "去魔搭领魔粒");
+    this.creditLink(f.createDiv(), "去魔搭领魔粒").addClass("ll-nlink");
     new Notice(f, 20000);
   }
   tell(m) {
