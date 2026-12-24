@@ -18,7 +18,7 @@ import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
 import { SettingTab } from "./settings.js";
 
-const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, gitUser: "", autoTidy: true, keepMonths: 12, rich: true, secret: "" };
+const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
 const DAY_MS = 86400e3;
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
 const GIT_KEY = "life-log-git"; // git 令牌在本机密钥存储里的名字
@@ -205,7 +205,7 @@ export default class LifeLog extends Plugin {
     const began = Date.now();
     this.auto.begin();
     try {
-      const r = await syncRepo({ adapter: this.app.vault.adapter, request: requestUrl, token, user: this.settings.gitUser, win: Platform.isWin, folder: normalizePath(this.settings.folder), lock: (f) => this.serial(f), say: (x) => quiet || t.busy(x), message: Platform.isMobile ? "手机同步" : "电脑同步" });
+      const r = await syncRepo({ adapter: this.app.vault.adapter, request: requestUrl, token, win: Platform.isWin, folder: normalizePath(this.settings.folder), lock: (f) => this.serial(f), say: (x) => quiet || t.busy(x), message: Platform.isMobile ? "手机同步" : "电脑同步" });
       const what = [r.sent && `传上去 ${r.sent} 个文件`, r.got && `拉下来 ${r.got} 个文件`].filter(Boolean).join("，"), left = this.queue.h.jobs.length;
       if (!quiet || what) t.done(`同步完成${what ? "，" + what : "，没有新内容"}${left ? (this.canAuto() ? "。还有内容在等 AI 处理，好了会自动再传" : "。还有内容在等 AI 处理，好了再同步一次") : ""}`);
       ok = true;

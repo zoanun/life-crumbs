@@ -101,7 +101,12 @@ test("仓库地址：认得出是哪家，不显示密码；能改，改完用�
   const a = adapterOf(ph), was = await getRemote(a); assert.equal(was, G(ph, "remote", "get-url", "origin"));
   await setRemote(a, "https://gitee.com/x/y.git"); assert.equal(G(ph, "remote", "get-url", "origin"), "https://gitee.com/x/y.git"); assert.match(G(ph, "config", "--get-all", "remote.origin.fetch"), /refs\/heads/);
   G(ph, "remote", "remove", "origin"); assert.equal(await getRemote(a), ""); await assert.rejects(go(), (e) => e.kind === "repo" && /仓库地址/.test(e.message));
-  await setRemote(a, was); wh("换地址后.md", "1\n"); const seen = new Set(); await go({ user: "me", request: async (q) => { const h = q.headers?.Authorization || q.headers?.authorization; if (h) seen.add(atob(h.slice(6)).split(":")[0]); return request(q); } }); assert.deepEqual([...seen], ["me"]); same();
+  assert.equal(parseRemote("https://bob:pw@git.x.top/team/n.git").keep, "https://bob@git.x.top/team/n.git");
+  // 服务器只认某个用户名时：先用地址里的，再自动换 oauth2；都不对才说令牌不对
+  const only = (name, seen) => async (q) => { const h = q.headers?.Authorization || q.headers?.authorization, n = h && atob(h.slice(6)).split(":")[0]; if (n) seen.add(n); if (n && n !== name) return { status: 401, headers: {}, arrayBuffer: new ArrayBuffer(0) }; if (h) q = { ...q, headers: { ...q.headers, Authorization: "Basic " + btoa("me:" + atob(h.slice(6)).split(":")[1]) } }; return request(q); };
+  await setRemote(a, was); let seen = new Set(); wh("甲.md", "1\n"); await go({ request: only("me", seen) }); assert.deepEqual([...seen], ["me"]); same();
+  seen = new Set(); wh("乙.md", "2\n"); await go({ request: only("oauth2", seen) }); assert.deepEqual([...seen], ["me", "oauth2"]); same();
+  await assert.rejects(go({ request: only("谁", new Set()) }), (e) => e.kind === "token");
 }));
 
 test("Windows 默认的换行转换：没改的不算改动，改了的存成原来的换行，图片不动", { concurrency: true }, () => world(async ({ ph, bare, wh, wp, rd, up, go }) => {

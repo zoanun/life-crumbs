@@ -95,8 +95,10 @@ export function parseRemote(url) {
   if (!/^https?:$/.test(u.protocol) || !path.includes("/")) return null;
   const named = !!u.username, user = named ? decodeURIComponent(u.username) : path.split("/")[0];
   const host = u.hostname, kind = host === "github.com" ? "github" : host === "gitee.com" ? "gitee" : /(^|\.)gitlab\./.test(host) ? "gitlab" : "";
-  u.username = u.password = "";
-  return { url: u.href, origin: u.origin, host, path, user, named, kind }; // url 里不带用户名和密码，可以显示出来
+  u.password = "";
+  const keep = u.href; // 保存用：留着用户名，不留密码
+  u.username = "";
+  return { url: u.href, origin: u.origin, host, path, user, named, keep, kind }; // url 里不带用户名和密码，可以显示出来
 }
 const REMOTE = "remote.origin.url";
 export async function getRemote(adapter) {
@@ -110,7 +112,7 @@ export async function setRemote(adapter, url) {
 }
 
 // lock(fn)：和插件自己的写入排队，只在动本地文件时用，联网时不占着
-export async function syncRepo({ adapter, request, token, folder = "日志", lock = (f) => f(), say = () => {}, message = "手机同步", user = "", win = false }) {
+export async function syncRepo({ adapter, request, token, folder = "日志", lock = (f) => f(), say = () => {}, message = "手机同步", win = false }) {
   // 仓库自己写明不转换的，就不转换
   const lf = win && !/^(false|input)$/i.test(String((await adapter.exists(".git/config")) ? (await git.getConfig({ fs: gitFs(adapter), dir: "/", path: "core.autocrlf" })) ?? "" : ""));
   const fs = gitFs(adapter, lf), http = gitHttp(request), dir = "/", o = { fs, dir, cache: {} };
@@ -121,7 +123,9 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
   if (!branch || !where) throw new SyncError("repo", "还没有填仓库地址，或者不是 https:// 开头的地址。请到设置的“同步”里填");
   const owner = where.path.split("/")[0], mine = `refs/heads/${branch}`, theirs = `refs/remotes/origin/${branch}`;
   const author = { name: (await git.getConfig({ ...o, path: "user.name" })) || owner, email: (await git.getConfig({ ...o, path: "user.email" })) || `${owner}@localhost` };
-  const auth = { onAuth: () => ({ username: user || where.user, password: token }), onAuthFailure: () => ({ cancel: true }) };
+  // 各家看的都是令牌，用户名多半随便填。先用地址里的，不行再用通用的 oauth2 试一次
+  let name = where.user;
+  const auth = { onAuth: () => ({ username: name, password: token }), onAuthFailure: () => (name === "oauth2" ? { cancel: true } : { username: (name = "oauth2"), password: token }) };
   const head = () => git.resolveRef({ ...o, ref: mine });
   const both = (p) => p.endsWith(".md") && (p.startsWith(`${folder}/`) || p.startsWith(`${NOTE_DIR}/`));
   // git 库不写操作记录，自己补一行，“多久没同步”的提醒要看它
