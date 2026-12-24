@@ -308,6 +308,6 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 /* 提示框里的按钮：跟着提示框的字色，深浅底都看得清 */
 .notice .ll-nlink.ll-nlink{display:inline-block;margin-top:10px;padding:7px 16px;border:1px solid currentColor;border-radius:18px;color:inherit;text-decoration:none;font-weight:600}
 .ll-secret.ll-secret .setting-item-description a{color:var(--text-accent);text-decoration:underline;font-weight:600}
-/* 手机顶栏只留搜索、资料、同步，排成一行；风格和 AI 模型在设置里 */
-.is-phone .lifelog.lifelog.lifelog :is(.ll-bar .ll-seg,.ll-aim){display:none}
+/* 手机顶栏只留搜索、资料、同步，排成一行；风格在设置里选 */
+.is-phone .lifelog.lifelog.lifelog .ll-bar .ll-seg{display:none}
 .is-phone .lifelog.lifelog.lifelog .ll-bar{flex-wrap:nowrap}.is-phone .lifelog.lifelog.lifelog .ll-find{order:0;flex:1 1 0}.is-phone .lifelog.lifelog.lifelog .ll-sync{order:0}

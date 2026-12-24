@@ -2,7 +2,7 @@ import { Component, ItemView, MarkdownRenderer, Menu, Notice, setIcon } from "ob
 import { lastSpan, spanOf } from "./sums.js";
 import { MOODS, blankEntry, cleanTag, dayMoods, dayOf, fileName, matches, moodPaint, moodsOf, timeOf, words } from "./format.js";
 import { composer } from "./composer.js";
-import { CaptureModal, ConfirmModal, InputModal, ModelModal, MoodModal, NoteModal } from "./modals.js";
+import { CaptureModal, ConfirmModal, InputModal, MoodModal, NoteModal } from "./modals.js";
 import { isAI } from "./main.js";
 import { iconOf } from "./weather.js";
 import { Lightbox } from "./lightbox.js";
@@ -66,7 +66,6 @@ export class HomeView extends ItemView {
     for (const [k, name] of Object.entries(SKINS)) this.seg.createEl("button", { text: name, attr: { "data-s": k } }).onclick = () => { this.plugin.settings.skin = k; this.plugin.persist(); this.plugin.dress(); this.refresh(); };
     this.nb = bar.createEl("button", { text: "资料", cls: "ll-btn" });
     this.nb.onclick = () => { this.shelf = !this.shelf; this.filter = null; this.find.value = ""; this.refresh(); };
-    bar.createEl("button", { text: "AI 模型", cls: "ll-btn ll-aim" }).onclick = () => new ModelModal(this.plugin).open();
     this.sb = bar.createEl("button", { cls: "ll-btn ll-sync", attr: { "aria-label": "同步笔记" } });
     setIcon(this.sb.createSpan(), "refresh-cw"); this.sb.createSpan({ text: "同步" });
     this.sb.onclick = () => this.plugin.syncNow();
