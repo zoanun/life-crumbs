@@ -10,7 +10,7 @@ import { MOODS, dayOf, timeOf } from "./format.js";
 export class CaptureModal extends Modal {
   constructor(plugin, saved) { super(plugin.app); this.plugin = plugin; this.saved = saved; }
   onOpen() {
-    this.modalEl.addClass("ll-modal");
+    this.modalEl.addClass("ll-modal", "ll-edit");
     this.titleEl.setText("记一条");
     this.comp = composer(this.contentEl, this.plugin, () => { this.close(); this.saved?.(); }, this.scope);
     this.comp.focus();
@@ -22,6 +22,7 @@ export class InputModal extends Modal {
   constructor(app, { title, value = "", hint = "", long = false, ok = "保存", done, extra, plugin, secret }) { super(app); Object.assign(this, { title, value, hint, long, ok, done, extra, plugin, secret }); }
   onOpen() {
     this.modalEl.addClass("ll-modal");
+    if (this.long) this.modalEl.addClass("ll-edit");
     this.titleEl.setText(this.title);
     if (this.hint) this.contentEl.createEl("p", { text: this.hint, cls: "ll-sub" });
     const bar = this.long && this.contentEl.createDiv();
