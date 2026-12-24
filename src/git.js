@@ -56,8 +56,8 @@ export function gitHttp(request, timeout = 60e3) {
     }
     let timer, r;
     try {
-      r = await Promise.race([request({ url, method, headers, body: data && exact(data), throw: false }), new Promise((_, no) => { timer = setTimeout(() => no(new Error("超时")), timeout); })]);
-    } catch (e) { throw new SyncError("network", `连不上服务器：${e.message}`); } finally { clearTimeout(timer); }
+      r = await Promise.race([request({ url, method, headers, body: data && exact(data), throw: false }), new Promise((_, no) => { timer = window.setTimeout(() => no(new Error("超时")), timeout); })]);
+    } catch (e) { throw new SyncError("network", `连不上服务器：${e.message}`); } finally { window.clearTimeout(timer); }
     return { url, method, statusCode: r.status, statusMessage: String(r.status), headers: Object.fromEntries(Object.entries(r.headers || {}).map(([k, v]) => [k.toLowerCase(), v])), body: [new Uint8Array(r.arrayBuffer)] };
   } };
 }

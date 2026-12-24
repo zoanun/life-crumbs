@@ -17,7 +17,7 @@ const human = (s) => { const d = toDate(s); return `${d.getMonth() + 1}月${d.ge
 
 // 把匹配到的文字换成元素
 function swap(el, re, make, skip) {
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+  const walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
   while (walk.nextNode()) if (!skip || !walk.currentNode.parentElement.closest(skip)) nodes.push(walk.currentNode);
   for (const n of nodes) {
     const parts = [];
@@ -94,10 +94,10 @@ export class HomeView extends ItemView {
     this.contentEl.dataset.skin = SKINS[p.settings.skin] ? p.settings.skin : "journal";
     this.seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === this.contentEl.dataset.skin));
     this.comp.say(); this.comp.sync();
-    this.sb.toggle(p.showSync()); this.sb.toggleClass("on", !!p.syncing); this.sb.disabled = !!p.syncing;
+    this.sb.toggleClass("ll-off", !p.showSync()); this.sb.toggleClass("on", !!p.syncing); this.sb.disabled = !!p.syncing;
     const sf = this.filter?.key === "search";
     this.contentEl.toggleClass("ll-searching", sf);
-    if (!sf && document.activeElement !== this.find) this.find.value = "";
+    if (!sf && this.find.ownerDocument.activeElement !== this.find) this.find.value = "";
     this.md?.unload(); this.md = new Component(); this.md.load();
     this.contentEl.toggleClass("ll-past", day !== today);
     if (this.cal) this.stale = true; else this.header(day, today, rec);
@@ -109,7 +109,7 @@ export class HomeView extends ItemView {
   }
 
   header(day, today, rec) {
-    const el = this.hd, p = this.plugin, d = toDate(day), n = rec?.entries.filter((e) => !e.note).length || 0, isToday = day === today;
+    const el = this.hd, d = toDate(day), n = rec?.entries.filter((e) => !e.note).length || 0, isToday = day === today;
     el.empty();
     const nav = el.createDiv("ll-nav");
     nav.createEl("h1", { text: human(day) });
@@ -312,7 +312,7 @@ export class HomeView extends ItemView {
       const f = x.createDiv("ll-files");
       for (const path of e.files) {
         const b = f.createEl("button", { cls: "ll-link", attr: { "aria-label": `打开 ${fileName(path)}` } });
-        setIcon(b.createSpan(), "paperclip"); b.createSpan({ text: fileName(path) });
+        setIcon(b.createSpan("ll-ic"), "paperclip"); b.createSpan({ text: fileName(path) });
         b.onclick = () => (p.app.vault.getFileByPath(path) ? this.app.workspace.openLinkText(path, rec.path, "tab") : new Notice("这个附件还没同步到这台设备"));
       }
     }

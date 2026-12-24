@@ -78,18 +78,21 @@ export default class LifeLog extends Plugin {
       this.registerEvent(workspace.on("file-open", () => { this.dress(); this.readFirst(); }));
       this.registerEvent(workspace.on("layout-change", () => { this.dress(); this.readFirst(); }));
       this.register(() => workspace.iterateAllLeaves((l) => l.view.contentEl?.removeClass("ll-doc")));
-      this.register(() => { delete document.body.dataset.llSkin; document.body.style.removeProperty("--ll-img"); });
+      this.register(() => { for (const { body } of this.docs()) { delete body.dataset.llSkin; body.style.removeProperty("--ll-img"); } });
       this.registerDomEvent(window, "online", () => this.queue.retryAll());
       // 笔记里的图片点一下放大；带链接的、画板和编辑按钮不管
-      this.registerDomEvent(document, "click", (e) => {
+      const main = workspace.containerEl.ownerDocument;
+      const zoom = (e) => {
         const img = e.target;
         if (!(img instanceof HTMLImageElement) || e.defaultPrevented || !img.closest(".image-embed, .markdown-rendered") || img.closest("a, button, .ll-box, .canvas-node, .lifelog")) return;
         const root = img.closest(".markdown-preview-view, .cm-content") || img.parentElement, all = [...root.querySelectorAll("img")].filter((x) => x.closest(".image-embed, .markdown-rendered") && !x.closest("a"));
         e.preventDefault(); e.stopPropagation();
         new Lightbox(this.app, all.map((x) => x.src), Math.max(0, all.indexOf(img))).open();
-      }, true);
+      };
+      this.registerDomEvent(main, "click", zoom, true);
+      this.registerEvent(workspace.on("window-open", (w) => { this.registerDomEvent(w.doc, "click", zoom, true); this.dress(); }));
       // 切回 Obsidian 时过几秒查一次同步，平时每 5 分钟查一次
-      this.registerDomEvent(document, "visibilitychange", () => { if (!document.hidden) window.setTimeout(() => this.checkSync(), 8000); });
+      this.registerDomEvent(main, "visibilitychange", () => { if (!main.hidden) window.setTimeout(() => this.checkSync(), 8000); });
       this.registerInterval(window.setInterval(() => this.checkSync(), 5 * 60e3));
       this.today = dayOf(new Date());
       this.registerInterval(window.setInterval(() => this.beat(), 5000));
@@ -491,10 +494,11 @@ export default class LifeLog extends Plugin {
     return n;
   }
   openNote(path, from = "") { return this.app.workspace.openLinkText(path.replace(/\.md$/, ""), from, "tab", { state: { mode: "preview" } }); }
+  // 主窗口和拖出去的独立窗口
+  docs() { const { workspace } = this.app, all = new Set([workspace.containerEl.ownerDocument]); workspace.iterateAllLeaves((l) => all.add(l.view.containerEl.ownerDocument)); return all; }
   // 资料和日志文件也用首页的样式
   dress() {
-    document.body.style.setProperty("--ll-img", `${this.settings.imgSize}px`);
-    document.body.dataset.llSkin = this.settings.skin; // “生活手账”主题靠它切换风格
+    for (const { body } of this.docs()) { body.style.setProperty("--ll-img", `${this.settings.imgSize}px`); body.dataset.llSkin = this.settings.skin; } // “生活手账”主题靠它切换风格
     this.app.workspace.iterateAllLeaves(({ view: v }) => {
       if (!(v instanceof MarkdownView)) return;
       const p = v.file?.path || "", on = this.isNote(p) || !!this.dayFromPath(p) || !!this.sumFromPath(p);

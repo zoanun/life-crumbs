@@ -1,8 +1,9 @@
 // Markdown 表格和格子之间互相转换
 const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const cells = (l) => {
-  const t = l.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
-  return t.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|").replace(/<br\s*\/?>/gi, "\n"));
+  // 转义过的竖线先换成占位符。不用“往回看”的正则：iOS 16.4 以前不支持，整个插件会打不开
+  const t = l.trim().replace(/\\\|/g, "\ue000").replace(/^\|/, "").replace(/\|$/, "");
+  return t.split("|").map((c) => c.trim().replace(/\ue000/g, "|").replace(/<br\s*\/?>/gi, "\n"));
 };
 
 // 找出文字里的表格；start、end 是行号，aligns 是每列的对齐写法

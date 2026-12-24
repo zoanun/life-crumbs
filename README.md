@@ -1,85 +1,84 @@
-# Life Crumbs · 生活日志
+# Life Crumbs
 
-随手记下一天里的碎片，AI 自动补上心情、标签、人物和配图，再汇成一个好看的首页。所有内容都是笔记库里的普通 Markdown 文件，卸载插件后照样能看。
+[中文说明](README.zh-CN.md)
 
-> **English:** Life Crumbs lets you jot down moments of your day; AI adds moods, tags, people and pictures, and everything is shown on a homepage. The interface, the prompts and the city list are **Chinese only**, and the AI features need a [ModelScope](https://modelscope.cn) account. See [Network use and privacy](#联网和隐私--network-use-and-privacy).
+Jot down small moments of your day. AI adds moods, tags, people and pictures, and everything comes together on a homepage. All of it is stored as plain Markdown files in your vault, so your journal stays readable without the plugin.
 
-![手账风格的首页](docs/journal.jpg)
+> **Before you install:** the interface, the AI prompts and the city list are in **Chinese only**. The AI features need a free [ModelScope](https://modelscope.cn) account, which requires linking a verified Alibaba Cloud account.
 
-| 杂志 | 看板 | 手机 |
+![The homepage in the journal style](docs/journal.jpg)
+
+| Magazine | Board | Phone |
 |---|---|---|
-| ![杂志风格](docs/magazine.jpg) | ![看板风格](docs/board.jpg) | ![手机上的首页](docs/phone.jpg) |
+| ![Magazine style](docs/magazine.jpg) | ![Board style](docs/board.jpg) | ![Homepage on a phone](docs/phone.jpg) |
 
-## 能做什么
+## Features
 
-- **随手记**：写一句话、放几张照片，点“记下”就行。每天一个文件，存在 `日志/年份/日期.md`。
-- **自动补全**：AI 判断心情、标签和提到的人；没放照片的记录可以自动画一张水彩插画。你写的原文不会被改动。
-- **三种首页**：手账、杂志、看板，支持深色和手机。有全年心情图、最近七天、那年今日、日历和搜索。
-- **资料**：介绍一个人、一件东西的内容，会整理到 `资料` 文件夹，并和提到它的日志互相链接。同一个再写一次，会合并成最新的一份。
-- **小结**：每周、每月、每年过完后，各写一段小结。
-- **私密**：去掉“智能填充”的勾，这一条就不会发给 AI。
-- **git 同步（可选）**：笔记库本来就用 git 的话，手机上可以直接在 Obsidian 里同步，不用切到别的应用。
+- **Quick capture:** write a sentence, add a few photos and save. Each day is one file, `日志/<year>/<date>.md`.
+- **Automatic details:** AI works out the mood, tags and people. Entries without a photo can get a watercolor illustration. Your own text is never changed.
+- **Three homepage styles:** journal, magazine and board, with dark mode and phone layouts. Includes a mood map of the year, the last seven days, "on this day", a calendar and search.
+- **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them.
+- **Summaries:** a short summary after each week, month and year.
+- **Private entries:** clear the 智能填充 (smart fill) checkbox and the entry is never sent to the AI.
+- **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone.
 
-## 开始使用
+## Get started
 
-1. 安装并启用插件。需要 Obsidian 1.11.4 或更新的版本。
-2. 注册[魔搭](https://modelscope.cn)账号，按魔搭的要求绑定阿里云账号并完成实名认证。
-3. 到魔搭的[访问令牌](https://modelscope.cn/my/myaccesstoken)页面复制令牌。
-4. 打开 设置 → Life Crumbs →“基本”，填进“魔搭 token”。
-5. 点左侧的本子图标打开首页，写下第一条。
+1. Install and enable the plugin. It needs Obsidian 1.11.4 or later.
+2. Create a [ModelScope](https://modelscope.cn) account, link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
+3. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
+4. Open **Settings → Life Crumbs → 基本** and add it under **魔搭 token**.
+5. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
 
-不填 token 也能记日志，只是没有 AI 的部分。
+You can also keep a journal without a token. Only the AI features are missing.
 
-还没有魔搭账号的话，可以用作者的邀请链接注册：[邀请注册](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun)。**这是推荐链接，作者可能因此得到魔搭的奖励**；不想用的话，直接去[官网](https://modelscope.cn)注册，插件的功能完全一样。
+If you don't have a ModelScope account yet, you can sign up with the author's [invitation link](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun). **This is a referral link and the author may receive a reward from ModelScope.** Signing up on the [ModelScope website](https://modelscope.cn) directly works just as well.
 
-### 免费额度够写多少
+### How far the free quota goes
 
-作者自己用的就是魔搭的免费额度，每天 250 魔粒（登录 200，绑定阿里云 50）。按作者的使用情况估算：
+The author uses ModelScope's free daily quota of 250 credits (200 for signing in, 50 for linking Alibaba Cloud). Estimates based on the author's own use:
 
-| 怎么记 | 每条大约用 | 250 魔粒大约够 |
+| Entries | Credits per entry | Entries per day |
 |---|---|---|
-| 只写字，不配图 | 2 魔粒 | 120 条 |
-| 每条都配图 | 3～4 魔粒 | 60 条 |
+| Text only | about 2 | about 120 |
+| Every entry with a picture | about 3 to 4 | about 60 |
 
-自动配图默认每天最多 3 张，设置里可以调到 10 张。额度和扣减规则由魔搭决定，可能会变，以[魔搭的说明](https://modelscope.cn/docs/model-service/API-Inference/limits)为准。魔搭把这个接口定位为非商业、供开发者体验的服务，请只用自己的令牌，不要多人共用。
+By default, at most 3 pictures a day are created automatically. You can raise this to 10 in the settings. ModelScope sets the quota and may change it; see [its limits](https://modelscope.cn/docs/model-service/API-Inference/limits). It offers this API for non-commercial use by developers, so use your own token and don't share it.
 
-自动画的插图都是 AI 生成的，公开分享时请注明。
+The illustrations are AI-generated. Please say so if you share them publicly.
 
-## 联网和隐私 · Network use and privacy
+## Network use and privacy
 
-插件没有统计，也没有作者自己的服务器。它只会连接下面这些地方：
+There is no telemetry, and the author runs no server. The plugin only connects to:
 
-| 连接到 | 什么时候 | 发送什么 |
+| Service | When | What is sent |
 |---|---|---|
-| 魔搭 `api-inference.modelscope.cn` | 填了 token，并且记录勾着“智能填充” | 这条记录的文字、已有的标签、资料的名称和别名；合并资料时还有那份资料原有的内容；写小结时是那段时间的非私密记录。照片不会发送 |
-| 魔搭 `www.modelscope.cn` | 查找能用的生图模型 | 不含日志内容 |
-| 魔搭返回的图片地址 | 画好配图后下载 | 无 |
-| 天气 `open-meteo.com` | 选了常住城市 | 这个城市的坐标，不读取定位 |
-| 你自己的 git 服务器 | 打开了同步按钮 | 笔记库里 git 管理的文件 |
+| ModelScope, `api-inference.modelscope.cn` | A token is set and the entry has 智能填充 checked | The text of the entry, your existing tags, and the names and aliases of your notes. When an entry is merged into a note, the current text of that note. For summaries, the non-private entries of that period. Photos are never sent. |
+| ModelScope, `www.modelscope.cn` | Looking for available image models | Nothing from your journal |
+| Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
+| Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |
+| Your own Git server | You use the sync button | The files Git tracks in your vault |
 
-- 魔搭 token 和 git 令牌存在 Obsidian 的本机密钥存储里，不写进笔记，也不会同步。
-- 也可以在插件文件夹放一个 `config.json`（`{"modelscopeToken": "..."}`），让几台设备共用 token。它是明文，只适合私有仓库。
-- 同步和整理功能会读写笔记库里的 `.git` 文件夹。不用这些功能时，只会读取它来判断有没有漏同步。
+- The ModelScope token and the Git token are kept in Obsidian's secret storage on each device. They are not written to your notes or synced.
+- You can instead put a `config.json` with `{"modelscopeToken": "..."}` in the plugin folder to share the token between devices. It is plain text, so only do this in a private repository.
+- Sync and clean-up read and write the `.git` folder in your vault. If you don't use them, the plugin only reads that folder to check for changes that haven't been synced.
+- The plugin lists the Markdown files in your vault to find journal entries and notes.
 
-**English:** No telemetry and no server run by the author. The plugin talks to: **ModelScope** (`api-inference.modelscope.cn`; account and access token required for AI features; sends the text of entries that have 智能填充 checked, plus existing tags, note names and aliases, the current text of a note when merging into it, and non-private entries of the period for summaries; never photos), **`www.modelscope.cn`** (list of image models), the **image URLs ModelScope returns**, **Open-Meteo** (coordinates of the city you pick, only if you pick one), and **your own git remote** (only if you use the sync button). Sync and clean-up read and write the vault's `.git` folder. The invitation link above is a referral link.
+## Limits of Git sync
 
-## 同步功能的限制
+- It only syncs a vault that is already a Git repository with an HTTP(S) remote. It doesn't clone one for you.
+- If the same day's journal was changed on two devices, both versions are kept. If another file was changed in the same place, sync stops and asks you to resolve it. Nothing is overwritten.
+- Phones keep the last 12 months of Git history by default, to save space. Your current files and the history on the server are not affected. You can choose to keep everything in the settings.
 
-- 只能同步已经是 git 仓库的笔记库，不会替你下载第一份，远端地址要是 http(s)。
-- 两边改了同一天的日志，会两边都留下；别的文件改到同一处，会停下来请你处理，不会覆盖。
-- 手机上默认只留最近 12 个月的 git 历史来省空间，现有文件一样不少，服务器上的历史也不受影响。可以在设置里改成全部保留。
-
-## 自己构建
+## Build it yourself
 
 ```bash
 npm install
-npm test        # 同步的测试需要本机装有 git
-npm run build   # 生成 dist/
-node scripts/notices.mjs   # 更新第三方声明
+npm test        # The sync tests need Git
+npm run build   # Writes to dist/
+node scripts/notices.mjs   # Updates the third-party notices
 ```
 
-`theme/` 里是配套的“生活手账”主题，可选。把里面两个文件放进 `.obsidian/themes/生活手账/` 就能用。
+## License
 
-## 许可
-
-[MIT](LICENSE)。打包进来的第三方库见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt)。天气数据来自 [Open-Meteo](https://open-meteo.com)（CC BY 4.0）；省市区县的名称和坐标由阿里云 DataV 的行政区划数据整理。
+[MIT](LICENSE). See [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt) for the bundled libraries. Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Names and coordinates of Chinese administrative divisions were compiled from Alibaba Cloud DataV data.

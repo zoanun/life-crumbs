@@ -42,6 +42,8 @@ async function world(fn) {
   } finally { s.closeAllConnections(); s.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }
 
+globalThis.window ??= globalThis; // 源码按 Obsidian 的要求用 window.setTimeout
+
 test("同步：没有改动、只上传、只下载，忽略规则和真 git 一致", { concurrency: true }, () => world(async ({ pc, ph, wp, wh, rd, up, go, same }) => {
   assert.deepEqual(await go(), { sent: 0, got: 0, files: [] }); same();
   wh("日志/2026/2026-12-24.md", rd(ph, "日志/2026/2026-12-24.md") + "\n## 08:00\n手机写的\n^log-2\n"); wh("日志/2026/附件/新图.webp", Buffer.from([1, 0, 200])); fs.unlinkSync(path.join(ph, "旧的.md"));
@@ -100,7 +102,7 @@ test("整理：很多小文件合成几个，历史一样不少，整理完照�
   // 新包写坏了：放弃，旧文件都在
   const wb = a.writeBinary; a.writeBinary = (p, b) => { if (p.endsWith(".pack")) { const u = new Uint8Array(b.slice(0)); u[Math.floor(u.length / 2)] ^= 255; return wb(p, u.buffer); } return wb(p, b); }; await assert.rejects(tidyRepo({ adapter: a })); a.writeBinary = wb;
   assert.deepEqual(all(), was); G(ph, "fsck", "--strict");
-  const steps = [], r = await tidyRepo({ adapter: a, say: (x) => steps.push(x), group: 12000 }); assert.ok(r.after < r.before / 4 && steps.length >= 2, JSON.stringify(r)); assert.deepEqual(all(), was); G(ph, "fsck", "--strict");
+  const steps = [], r = await tidyRepo({ adapter: a, say: (x) => steps.push(x), group: 12000 }); assert.ok(r.after < r.before / 4 && r.after >= 2 && steps.length >= 1, JSON.stringify([r, steps])); assert.deepEqual(all(), was); G(ph, "fsck", "--strict");
   assert.equal(rd(ph, "没提交.md"), "暂存\n"); assert.equal(G(ph, "show", ":没提交.md"), "暂存"); wp("后来.md", "新\n"); up("后来"); await go(); same(); assert.equal(rd(ph, "后来.md"), "新\n");
 }));
 

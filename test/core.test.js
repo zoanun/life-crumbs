@@ -8,6 +8,8 @@ import { Queue } from "../src/queue.js";
 
 const E = (o) => F.blankEntry({ time: "21:10", id: "log-20261223-211000", ...o });
 
+globalThis.window ??= globalThis; // 源码按 Obsidian 的要求用 window.setTimeout
+
 test("写入再读出，内容一致", () => {
   const e = E({ text: "第一行\n\n第二行 #不是标签", images: ["日志/a.webp"], mood: "平静", tags: ["散步", "江边"], people: ["小林", "妈妈"], private: true, manual: ["心情"] });
   const [r] = F.parseDay(F.appendEntry("---\n天气: 晴\n---\n", e));
@@ -290,4 +292,8 @@ test("小结：私密的不给；太长时每段日子都留着；年小结用�
   const m = sumLines(spanOf("month", "2026-11-05"), days, new Map()); assert.equal(m.n, 30); assert.equal(m.lines.length, 30); assert.ok(m.lines.join("\n").length <= 12000); assert.match(m.lines[29], /^30日 08:00 第30天/); assert.ok(!/密码|十月|十二月/.test(m.lines.join()));
   const y = sumLines(spanOf("year", "2026-05-05"), days, new Map([["2026-11", "十一月很忙"], ["2025-12", "别用"]])); assert.equal(y.n, 32); assert.deepEqual(y.lines, ["10月31日 十月", "11月：十一月很忙", "12月1日 十二月的事"]);
   const many = Array.from({ length: 5000 }, (_, i) => `${i} ` + "字".repeat(60)), f = fit(many, 12000); assert.ok(f.join("\n").length <= 12000 && f.length > 150); assert.ok(Number(f.at(-1).split(" ")[0]) > 4900);
+});
+
+test("兼容：源码里没有旧 iPhone 不支持的“往回看”正则", async () => {
+  const fs = await import("node:fs"); for (const f of fs.readdirSync(new URL("../src/", import.meta.url))) assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8")), f);
 });

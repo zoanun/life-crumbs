@@ -28,7 +28,7 @@ export function composer(parent, plugin, onSaved, scope) {
     files.forEach((f, i) => {
       const b = thumbs.createEl("button", { attr: { "aria-label": `去掉 ${f.name}` } });
       if (f.type.startsWith("image/")) b.createEl("img", { attr: { src: URL.createObjectURL(f), alt: "" } });
-      else { b.addClass("ll-chip"); setIcon(b.createSpan(), "paperclip"); b.createSpan({ text: f.name }); setIcon(b.createSpan(), "x"); }
+      else { b.addClass("ll-chip"); setIcon(b.createSpan("ll-ic"), "paperclip"); b.createSpan({ text: f.name }); setIcon(b.createSpan("ll-ic"), "x"); }
       b.onclick = () => { files.splice(i, 1); draw(); };
     });
   };
@@ -55,5 +55,5 @@ export function composer(parent, plugin, onSaved, scope) {
   rich = richSwitch(plugin.app, ta, bar, { on: () => p.rich, save: (v) => { p.rich = v; plugin.persist(); }, changed: () => table.draw(), onSubmit: go, onFiles: take, parent: scope });
   table.draw();
   say();
-  return { focus: () => rich.focus(), say, sync: () => { if (!box.contains(document.activeElement)) { ta.value = plugin.draft || ""; rich.sync(); table.draw(); } }, stop: () => { table.stop(); rich.stop(); } };
+  return { focus: () => rich.focus(), say, sync: () => { if (!box.contains(box.ownerDocument.activeElement)) { ta.value = plugin.draft || ""; rich.sync(); table.draw(); } }, stop: () => { table.stop(); rich.stop(); } };
 }

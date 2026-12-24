@@ -63,7 +63,7 @@
 .ll-thumbs.ll-thumbs button{padding:0;border:0;background:transparent}
 .ll-comp.ll-comp .ll-up{display:inline-flex;align-items:center;justify-content:center;padding:6px 11px}.ll-up svg{width:18px;height:18px}
 .ll-comp.ll-comp .ll-thumbs .ll-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border:1px solid var(--line);border-radius:8px}
-.ll-chip.ll-chip span:has(svg),.ll-files.ll-files span:has(svg){flex:none}
+.ll-chip.ll-chip .ll-ic,.ll-files.ll-files .ll-ic{flex:none}
 .ll-tools{display:flex;align-items:center;gap:2px;margin:-4px -4px 8px;padding-bottom:6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .ll-tools.ll-tools.ll-tools .ll-tool{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;min-width:0;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--sub)}
 .ll-tools.ll-tools.ll-tools .ll-tool:is(:hover,:active){background:var(--empty,var(--background-modifier-hover));color:var(--ink)}.ll-tools .ll-tool svg{width:17px;height:17px}
@@ -114,11 +114,15 @@
 .workspace-leaf-content .view-content.ll-doc{--background-primary:var(--bg);--background-primary-alt:var(--empty);--text-normal:var(--ink);--text-muted:var(--sub);--text-faint:var(--sub);--link-color:var(--accent);--link-color-hover:var(--accent);--text-accent:var(--accent);--tag-color:var(--accent);--hr-color:var(--line);--file-line-width:760px;background:var(--bg);color:var(--ink)}
 .workspace-leaf-content .view-content.ll-doc[data-skin=journal]{background-image:radial-gradient(var(--line) 1px,transparent 1.2px);background-size:22px 22px}
 .ll-doc :is(.markdown-source-view,.markdown-reading-view,.markdown-preview-view,.cm-editor){background:transparent}
-.ll-doc :is(.markdown-preview-sizer,.cm-sizer){position:relative;max-width:760px;margin:18px auto 40px!important;padding:26px 30px!important;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+/* Obsidian 把底部留白直接写在元素上，只有这一处必须强制 */
+.ll-doc :is(.markdown-preview-sizer,.cm-sizer){padding-bottom:26px!important}
+.ll-doc.ll-doc.ll-doc.ll-doc.ll-doc.ll-doc :is(.markdown-preview-sizer,.cm-sizer){margin:18px auto 40px;padding:26px 30px}
+.ll-doc :is(.markdown-preview-sizer,.cm-sizer){position:relative;max-width:760px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
 .ll-doc .cm-contentContainer{max-width:100%}
 .ll-doc[data-skin=journal] :is(.markdown-preview-sizer,.cm-sizer){box-shadow:0 2px 5px #40352b22}
 .ll-doc[data-skin=journal] :is(.markdown-preview-sizer,.cm-sizer)::before{content:"";position:absolute;top:-11px;left:calc(50% - 45px);width:90px;height:22px;background:#d9a441;opacity:.62;transform:rotate(-2deg);pointer-events:none}
-.ll-doc[data-skin=magazine] :is(.markdown-preview-sizer,.cm-sizer){border:0;padding:26px 0!important}
+.ll-doc[data-skin=magazine] :is(.markdown-preview-sizer,.cm-sizer){border:0}
+.ll-doc.ll-doc.ll-doc.ll-doc.ll-doc.ll-doc[data-skin=magazine] :is(.markdown-preview-sizer,.cm-sizer){padding:26px 0}
 .ll-doc :is(.inline-title,h1,.HyperMD-header-1){font-family:var(--head);color:var(--ink);font-weight:600}
 .ll-doc .inline-title{font-size:36px}.ll-doc[data-skin=magazine] .inline-title{font-size:58px;font-weight:400}
 .ll-doc :is(h2,.HyperMD-header-2){font:13px/1.6 "Microsoft YaHei","PingFang SC",sans-serif;color:var(--sub);letter-spacing:0}
@@ -145,17 +149,17 @@
 .ll-rich .markdown-source-view.mod-cm6{background:transparent;height:auto}
 .ll-rich .markdown-source-view.mod-cm6 .cm-editor{background:transparent;height:auto;color:var(--ink)}
 .ll-rich .markdown-source-view.mod-cm6 .cm-scroller{padding:2px 4px;overflow-x:hidden;font:inherit;line-height:1.75}
-.ll-rich .markdown-source-view.mod-cm6 .cm-sizer{padding:0!important;margin:0!important;max-width:none!important;border:0;background:transparent}
+.ll-rich.ll-rich.ll-rich.ll-rich .markdown-source-view.mod-cm6 .cm-sizer{padding:0;margin:0;max-width:none;border:0;background:transparent}
 .ll-rich .markdown-source-view.mod-cm6 .cm-contentContainer{max-width:none}
-.ll-rich .markdown-source-view.mod-cm6 .cm-content{min-height:48px;padding:0!important;caret-color:var(--accent)}
-.ll-rich :is(.metadata-container,.inline-title,.embedded-backlinks){display:none!important}
+.ll-rich.ll-rich.ll-rich.ll-rich .markdown-source-view.mod-cm6 .cm-content{min-height:48px;padding:0;caret-color:var(--accent)}
+.ll-rich.ll-rich.ll-rich.ll-rich.ll-rich :is(.metadata-container,.inline-title,.embedded-backlinks){display:none}
 .ll-modal .ll-rich{min-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}.ll-modal .ll-rich:focus-within{border-color:var(--accent)}
 .ll-modal .ll-rich.empty::before{left:16px;top:12px}.ll-modal .ll-rich .cm-content{min-height:96px}
 /* 光标所在的表格格子里还有一层小编辑器，不能跟着撑高 */
 .ll-rich.ll-rich .table-cell-wrapper .markdown-source-view.mod-cm6 .cm-content,.ll-rich.ll-rich .table-cell-wrapper .cm-content{min-height:0}
 .ll-rich.ll-rich .table-cell-wrapper .markdown-source-view.mod-cm6 .cm-scroller,.ll-rich.ll-rich .table-cell-wrapper .cm-scroller{padding:0}
-.ll-rich.ll-rich .table-cell-wrapper :is(.markdown-source-view,.cm-editor,.cm-scroller,.cm-content,.cm-line){line-height:var(--table-line-height,1.3)!important}
-textarea[hidden]{display:none!important}
+.ll-rich.ll-rich.ll-rich.ll-rich.ll-rich .table-cell-wrapper.table-cell-wrapper :is(.markdown-source-view,.cm-editor,.cm-scroller,.cm-content,.cm-line){line-height:var(--table-line-height,1.3)}
+textarea[hidden][hidden][hidden][hidden]{display:none}
 
 /* 表格预览和填表 */
 .ll-tview{margin:4px 0 12px}.ll-tview .ll-tv{cursor:pointer;border-radius:8px;padding:2px}.ll-tview .ll-tv:hover{outline:1px dashed var(--accent)}.ll-tview .ll-tv:focus-visible{outline:2px solid var(--accent)}
@@ -186,7 +190,7 @@ textarea[hidden]{display:none!important}
 
 /* 手账 */
 .lifelog.lifelog[data-skin=journal] .ll-page{background-image:radial-gradient(var(--line) 1px,transparent 1.2px);background-size:22px 22px}
-.lifelog[data-skin=journal] .ll-stream{column-gap:26px;row-gap:0}
+.lifelog[data-skin=journal] .ll-stream{gap:0 26px}
 .lifelog[data-skin=journal] .ll-e{margin:12px 3px 26px;overflow:visible;position:relative;box-shadow:0 2px 5px #40352b22}
 .lifelog[data-skin=journal] .ll-e:nth-child(odd){transform:rotate(-.7deg)}.lifelog[data-skin=journal] .ll-e:nth-child(3n){transform:rotate(.8deg)}
 .lifelog[data-skin=journal] .ll-e::before{content:"";position:absolute;z-index:1;top:-10px;left:38%;width:84px;height:21px;background:#d9a441;opacity:.62;transform:rotate(-2deg);pointer-events:none}
@@ -202,7 +206,7 @@ textarea[hidden]{display:none!important}
 .lifelog.lifelog[data-skin=magazine] .ll-hd h1{font-size:clamp(58px,10cqw,116px);font-weight:400;letter-spacing:-.03em}.lifelog[data-skin=magazine] .ll-nav{flex-basis:100%}
 .lifelog.lifelog[data-skin=magazine] .ll-comp{border-width:0 0 1px;padding:0 0 14px;margin-bottom:52px}
 .lifelog[data-skin=magazine] .ll-grid{display:block}
-.lifelog[data-skin=magazine] .ll-stream{column-gap:44px;row-gap:0}
+.lifelog[data-skin=magazine] .ll-stream{gap:0 44px}
 .lifelog[data-skin=magazine] .ll-e{border:0;margin-bottom:46px}.lifelog[data-skin=magazine] .ll-tx{padding:14px 0 0}
 .lifelog[data-skin=magazine] .ll-e.lead{grid-column:1/-1;order:-1}
 .lifelog[data-skin=magazine] .ll-e.lead .ll-pics:not(.many) img{height:calc(var(--ll-img,200px)*1.6)}
@@ -245,8 +249,8 @@ textarea[hidden]{display:none!important}
 /* 笔记里的图片：限高，点开看大图；自己写了宽度的不管 */
 :is(.markdown-rendered,.markdown-source-view) .image-embed img:not([width]),.markdown-rendered p>img:not([width]){max-height:calc(var(--ll-img,200px)*1.6);width:auto;object-fit:contain}
 :is(.markdown-rendered,.markdown-source-view) .image-embed img{cursor:zoom-in}
-.ll-boxc .modal-bg{opacity:.88!important;background:#000}
-.modal.ll-box{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.ll-boxc .modal-bg{background:#000}
+.modal.ll-box{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .ll-box .modal-header{display:none}
 .ll-box .modal-content{width:100%;height:100%;display:flex;padding:0;margin:0;overflow:auto;cursor:zoom-out}
 .ll-box .modal-content img{margin:auto;max-width:96%;max-height:94%;object-fit:contain;cursor:zoom-in}
@@ -284,11 +288,11 @@ textarea[hidden]{display:none!important}
 }
 @media(prefers-reduced-motion:no-preference){.lifelog[data-skin=journal] .ll-e:hover{transform:none;transition:transform .2s}}
 /* 同步按钮和下方进度框 */
-.lifelog.lifelog .ll-sync{display:inline-flex;align-items:center;gap:5px}.lifelog.lifelog .ll-sync[style*="none"]{display:none!important}.ll-sync span{display:inline-flex}.ll-sync svg{width:14px;height:14px}
+.lifelog.lifelog .ll-sync{display:inline-flex;align-items:center;gap:5px}.lifelog.lifelog .ll-sync.ll-off{display:none}.ll-sync span{display:inline-flex}.ll-sync svg{width:14px;height:14px}
 .ll-sync.on svg,.ll-toast[data-kind=busy] svg{animation:ll-spin 1s linear infinite}@keyframes ll-spin{to{transform:rotate(360deg)}}
 .ll-toast{position:fixed;z-index:1000;left:50%;bottom:calc(48px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:min(86vw,420px);padding:10px 16px;border-radius:22px;background:#2f2a26;color:#fff;font:14px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .is-mobile .ll-toast{bottom:calc(170px + env(safe-area-inset-bottom))}.ll-toast span{display:flex;flex:none}.ll-toast svg{width:16px;height:16px}.ll-toast[data-kind=fail]{background:#8f2d1f}
-@media (prefers-reduced-motion:reduce){.ll-sync.on svg,.ll-toast svg{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.ll-sync.on svg,.ll-toast[data-kind=busy] svg{animation:none}}
 .ll-toast .ll-tb{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.ll-toast.ll-toast .ll-tb button{width:auto;height:auto;min-height:36px;padding:6px 16px;border:1px solid rgba(255,255,255,.45);border-radius:18px;background:transparent;box-shadow:none;color:#fff;font:inherit}.ll-toast.ll-toast .ll-tb button:last-child{background:#fff;color:#2f2a26}
 /* 设置页的标签 */
 .ll-tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--background-modifier-border);overflow-x:auto}

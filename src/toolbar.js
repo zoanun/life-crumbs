@@ -32,7 +32,7 @@ export function toolbar(bar, ta, rich) {
       ta.focus();
       if (a < to || put) {
         ta.setSelectionRange(a, to);
-        if (!document.execCommand(put ? "insertText" : "delete", false, put)) { ta.value = n.text; ta.dispatchEvent(new Event("input", { bubbles: true })); }
+        if (!ta.ownerDocument.execCommand(put ? "insertText" : "delete", false, put)) { ta.value = n.text; ta.dispatchEvent(new Event("input", { bubbles: true })); }
       }
       ta.setSelectionRange(n.s, n.e);
     });

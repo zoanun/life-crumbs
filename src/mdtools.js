@@ -33,8 +33,8 @@ export const quote = (t, s, e) => lines(t, s, e, (list, one) => {
   return list.map((l) => (off ? l.replace(/^> ?/, "") : "> " + l));
 });
 // 列表用制表符缩进；普通文字用两个全角空格，因为制表符会被当成代码块
-export const indent = (t, s, e) => lines(t, s, e, each((l) => (MARK.test(l) ? "\t" : "　　") + l));
-export const outdent = (t, s, e) => lines(t, s, e, each((l) => l.replace(/^(?:\t|　{1,2}| {1,4})/, "")));
+export const indent = (t, s, e) => lines(t, s, e, each((l) => (MARK.test(l) ? "\t" : "\u3000\u3000") + l));
+export const outdent = (t, s, e) => lines(t, s, e, each((l) => l.replace(/^(?:\t|\u3000{1,2}| {1,4})/, "")));
 
 // 加粗之类：选中的文字两边加记号，已经有就去掉；跨行时每行各加
 export function wrap(mark) {
@@ -98,4 +98,4 @@ export function toggleTask(text, n) {
   }).join("\n");
 }
 // 去掉首尾空白，但保留第一行的全角空格缩进
-export const tidy = (s) => s.replace(/^(?:[ \t\r　]*\n)+/, "").replace(/^[ \t]+/, "").replace(/\s+$/, "");
+export const tidy = (s) => s.replace(/^(?:[ \t\r\u3000]*\n)+/, "").replace(/^[ \t]+/, "").replace(/\s+$/, "");

@@ -6,7 +6,7 @@ export function toast() {
   const hide = () => { window.clearTimeout(timer); el?.remove(); el = null; };
   const show = (kind, text, icon, ms, buttons = []) => {
     window.clearTimeout(timer);
-    if (!el) el = document.body.createDiv({ cls: "ll-toast", attr: { role: "status", "aria-live": "polite" } });
+    if (!el) el = activeDocument.body.createDiv({ cls: "ll-toast", attr: { role: "status", "aria-live": "polite" } });
     el.onclick = kind === "ask" ? null : hide;
     el.dataset.kind = kind;
     el.empty();

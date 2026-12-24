@@ -80,9 +80,9 @@ export class ModelScope {
     try {
       r = await Promise.race([
         this.request({ url: /^https:/.test(path) ? path : BASE + path, method, body: body && JSON.stringify(body), headers: { "Content-Type": "application/json", ...(auth ? { Authorization: `Bearer ${token}` } : {}), ...headers } }),
-        new Promise((_, no) => { timer = setTimeout(() => no(new Error("请求超时")), this.timeout); }),
+        new Promise((_, no) => { timer = window.setTimeout(() => no(new Error("请求超时")), this.timeout); }),
       ]);
-    } catch (e) { throw new AIError("network", e.message); } finally { clearTimeout(timer); }
+    } catch (e) { throw new AIError("network", e.message); } finally { window.clearTimeout(timer); }
     let j = null;
     try { j = JSON.parse(r.text); } catch { /* 非 JSON */ }
     if (r.status >= 400) {

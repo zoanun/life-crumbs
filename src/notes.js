@@ -81,7 +81,7 @@ const grams = (s) => { const t = s.replace(/[\s，。、；：！？,.;:!?\-—(
 export function applyMerge(n, { facts, conflicts }) {
   const used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => r.images.map(embed))])];
   const have = new Set(grams([...facts, ...conflicts.map((c) => `${c.what}${c.old}`)].join("|")));
-  const lost = n.body.split("\n").filter((l) => l.trim() && !IMG.test(l)).flatMap((l) => l.replace(/^\s*[-*] /, "").split(/(?<=[。；！？])/)).map((x) => x.trim().replace(/[。；]$/, "")).filter((x) => { const g = grams(x); return g.length > 1 && g.filter((y) => have.has(y)).length / g.length < 0.4; });
+  const lost = n.body.split("\n").filter((l) => l.trim() && !IMG.test(l)).flatMap((l) => l.replace(/^\s*[-*] /, "").match(/[^。；！？]*[。；！？]|[^。；！？]+$/g) || []).map((x) => x.trim().replace(/[。；]$/, "")).filter((x) => { const g = grams(x); return g.length > 1 && g.filter((y) => have.has(y)).length / g.length < 0.4; });
   return {
     ...n, body: [...[...facts, ...lost].map((f) => `- ${f}`), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
     conflicts: [...n.conflicts, ...conflicts.map((c) => `- ${day} ${c.what}：${c.old} → ${c.new}`)], records: n.records.filter((r) => r.private),
