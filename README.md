@@ -64,6 +64,15 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 - Sync and clean-up read and write the `.git` folder in your vault. If you don't use them, the plugin only reads that folder to check for changes that haven't been synced.
 - The plugin lists the Markdown files in your vault to find journal entries and notes.
 
+## Recommended theme: Crumbs Journal
+
+We recommend using the plugin with [Crumbs Journal](https://github.com/zoanun/crumbs-journal), a theme designed to go with it:
+
+- **The whole app matches.** The plugin only styles its own homepage, journal entries and notes. The theme brings the same colors, fonts and paper to the sidebar, settings, menus and every other note.
+- **They switch together.** When you change the homepage style between journal, magazine and board, the theme changes with it.
+
+The theme is optional. Every feature works the same with any other theme.
+
 ## Limits of Git sync
 
 - It only syncs a vault that is already a Git repository with an HTTP(S) remote. It doesn't clone one for you.
