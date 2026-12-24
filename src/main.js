@@ -19,6 +19,7 @@ import { SettingTab } from "./settings.js";
 
 const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
 const DAY_MS = 86400e3;
+const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
 const GIT_KEY = "life-log-git"; // git 令牌在本机密钥存储里的名字
 
 export default class LifeLog extends Plugin {
@@ -133,6 +134,13 @@ export default class LifeLog extends Plugin {
     this.fileToken = t;
     if (t) { this.queue.retryAll(); this.refresh(); }
   }
+  hasOwnToken() { return !!(this.settings.secret && this.app.secretStorage?.getSecret(this.settings.secret)?.trim()); }
+  async setToken(v) {
+    if (v) { this.app.secretStorage.setSecret(TOKEN_KEY, v); this.settings.secret = TOKEN_KEY; }
+    else { if (this.settings.secret === TOKEN_KEY) this.app.secretStorage.setSecret(TOKEN_KEY, ""); this.settings.secret = ""; } // 以前自己起名存的密钥可能别的插件也在用，只是不再引用
+    if (v) this.queue.retryAll();
+    await this.persist(); this.refresh();
+  }
   token() {
     const s = this.settings.secret && this.app.secretStorage?.getSecret(this.settings.secret);
     if (s) return s.trim();
@@ -163,7 +171,9 @@ export default class LifeLog extends Plugin {
   }
   // 笔记库用了 git 时，手机上默认显示同步按钮；电脑上一般有 Git 插件，默认不显示。这个设置每台设备各存各的
   showSync() { return this.settings.syncButton ?? (Platform.isMobile && this.hasRepo); }
-  hasGitToken() { return !!this.app.secretStorage?.getSecret(GIT_KEY); }
+  gitToken() { return this.app.secretStorage?.getSecret(GIT_KEY) || ""; }
+  setGitToken(v) { this.app.secretStorage.setSecret(GIT_KEY, v); }
+  hasGitToken() { return !!this.gitToken(); }
   askGitToken() {
     new InputModal(this.app, { title: "填写 git 令牌", secret: true, hint: "在你的 git 网站的设置里新建一个访问令牌，要能读写笔记仓库。只存在这台设备的密钥存储里，不写进笔记，也不会同步。", ok: "保存并同步", done: (v) => {
       if (!v.trim()) return;

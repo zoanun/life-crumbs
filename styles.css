@@ -299,3 +299,4 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 .ll-tabs.ll-tabs button{flex:none;width:auto;height:auto;min-height:40px;padding:8px 14px;background:transparent;box-shadow:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--text-muted);font-size:var(--font-ui-medium)}
 .ll-tabs.ll-tabs button[aria-selected=true]{color:var(--text-normal);border-bottom-color:var(--interactive-accent);font-weight:600}
 .ll-need{color:var(--text-error);font-weight:600}.ll-ok{color:var(--text-success)}
+.ll-secret input{width:220px}.is-phone .ll-secret .setting-item-control{display:flex;flex-direction:row;align-items:center;gap:8px}.is-phone .ll-secret input{flex:1;width:auto;min-width:0}

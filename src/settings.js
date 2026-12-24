@@ -1,4 +1,4 @@
-import { Platform, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import { Platform, PluginSettingTab, Setting } from "obsidian";
 import { ModelModal } from "./modals.js";
 import { CityModal } from "./city.js";
 
@@ -27,17 +27,14 @@ export class SettingTab extends PluginSettingTab {
   // 用之前要填的都在这里
   base(el) {
     const p = this.plugin, s = p.settings, env = Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY;
-    const token = new Setting(el).setName("魔搭 token").addComponent((c) => new SecretComponent(this.app, c).setValue(s.secret).onChange(async (v) => { s.secret = v || ""; p.queue.retryAll(); await this.save(); state(); }));
-    const state = () => {
-      const ok = !!p.token(), d = token.descEl;
-      d.empty();
+    this.secret(el, "魔搭 token", { get: () => p.token(), set: (v) => p.setToken(v), describe: (d) => {
+      const ok = !!p.token(), own = p.hasOwnToken();
       d.createDiv({ text: ok ? "已填好" : "必填，填了 AI 才能用", cls: ok ? "ll-ok" : "ll-need" });
-      if (p.fileToken && !s.secret) d.createDiv({ text: "正在用插件文件夹里 config.json 的 token。在这里另选一个，就只在这台设备上用它。" });
-      else if (env && !s.secret) d.createDiv({ text: "正在用这台电脑的环境变量 MODELSCOPE_API_KEY。" });
+      if (p.fileToken && !own) d.createDiv({ text: "正在用插件文件夹里 config.json 的 token。在这里改，只影响这台设备。" });
+      else if (env && !own) d.createDiv({ text: "正在用这台电脑的环境变量 MODELSCOPE_API_KEY。在这里改，会优先用这里的。" });
       else d.createDiv({ text: "存在本机的密钥存储里，不写进笔记，也不会同步。每台设备各填一次。" });
       if (!ok) { const x = d.createDiv({ text: "免费，用魔搭账号到 " }); x.createEl("a", { text: "modelscope.cn", href: TOKEN_URL }); x.appendText(" 的“访问令牌”页面复制。"); }
-    };
-    state();
+    } });
     if (p.showSync()) this.gitToken(el);
     const city = new Setting(el).setName("常住城市").setDesc("选填，用来显示天气，只会发送这个地方的坐标。");
     city.addButton((b) => b.setButtonText(s.city || "选择城市").onClick(() => new CityModal(p, { place: s.city, done: async (c) => { b.setButtonText(c); await p.setCity(c); this.display(); } }).open()));
@@ -60,10 +57,10 @@ export class SettingTab extends PluginSettingTab {
     new Setting(el).setName("每天最多自动配图").setDesc("超过的记录照样有心情和标签，只是不画图。").addSlider((x) => x.setLimits(1, 10, 1).setValue(s.maxImages).setDynamicTooltip().onChange((v) => { s.maxImages = v; this.save(); }));
     new Setting(el).setName("资料").setHeading();
     this.toggle(el, "自动整理资料", "整条内容纯粹在介绍一个人、一件物品或一个概念时，搬到“资料”文件夹，按类别保存。写明“这个是资料”的，不管内容是什么都会搬，关掉这个开关也一样。同一个再介绍一次，会合并成最新的一份，冲突的以新的为准，并记进冲突日志。日志里留一行链接，30 天内可以移回来。", "autoNote");
-    new Setting(el).setName("小结").setDesc("记了 3 条以上才写，私密记录不会用到。").setHeading();
-    this.toggle(el, "每周小结", "写刚过去的周一到周日。", "weekly");
-    this.toggle(el, "每月小结", "写上个月，1 日到最后一天。", "monthly");
-    this.toggle(el, "每年小结", "写去年，1 月 1 日到 12 月 31 日。", "yearly");
+    new Setting(el).setName("小结").setDesc("到日子自动写，显示在首页。当天没打开 Obsidian，就在下次打开时补上。那段时间记了 3 条以上才写，私密记录不会用到。").setHeading();
+    this.toggle(el, "每周小结", "每周一做上一周的小结。", "weekly");
+    this.toggle(el, "每月小结", "每月 1 日做上个月的小结。", "monthly");
+    this.toggle(el, "每年小结", "每年 1 月 1 日做去年的小结。", "yearly");
   }
 
   sync(el) {
@@ -82,8 +79,31 @@ export class SettingTab extends PluginSettingTab {
     if (Platform.isMobile) new Setting(el).setName("手机保留多久的历史").setDesc("整理时，把更早的旧版本从手机上清掉，省空间。现有的笔记和图片一样不少；电脑和服务器上的历史不受影响。还有内容没传上去时不会清。").addDropdown((d) => d.addOptions({ 3: "3 个月", 6: "6 个月", 12: "12 个月", 24: "24 个月", 0: "全部保留" }).setValue(String(s.keepMonths)).onChange((v) => { s.keepMonths = Number(v); this.save(); }));
   }
   gitToken(el) {
-    const p = this.plugin, ok = p.hasGitToken(), x = new Setting(el).setName("git 令牌").addButton((b) => b.setButtonText(ok ? "更换" : "填写").onClick(() => p.askGitToken()));
-    x.descEl.createDiv({ text: ok ? "已填好" : "用同步按钮的话必填", cls: ok ? "ll-ok" : "ll-need" });
-    x.descEl.createDiv({ text: "要有笔记仓库的读写权限。只存在这台设备上，不会同步。" });
+    const p = this.plugin;
+    this.secret(el, "git 令牌", { get: () => p.gitToken(), set: (v) => p.setGitToken(v), describe: (d) => {
+      const ok = p.hasGitToken();
+      d.createDiv({ text: ok ? "已填好" : "用同步按钮的话必填", cls: ok ? "ll-ok" : "ll-need" });
+      d.createDiv({ text: "要有笔记仓库的读写权限。只存在这台设备上，不会同步。" });
+    } });
+  }
+  // 输入框里显示成圆点，点眼睛才看得到。停笔一秒或离开输入框就保存，不用点按钮
+  secret(el, name, { get, set, describe }) {
+    const x = new Setting(el).setName(name), state = () => { x.descEl.empty(); describe(x.descEl); };
+    let input, timer;
+    const save = async () => { window.clearTimeout(timer); const v = input.value.trim(); if (v !== get()) { await set(v); state(); } };
+    state();
+    x.addText((t) => {
+      input = t.setPlaceholder("粘贴到这里").setValue(get()).inputEl;
+      Object.assign(input, { type: "password", autocomplete: "off", spellcheck: false });
+      input.setAttribute("aria-label", name);
+      input.addEventListener("input", () => { window.clearTimeout(timer); timer = window.setTimeout(save, 1000); });
+      input.addEventListener("change", async () => { await save(); input.value = get(); });
+    });
+    x.addExtraButton((b) => {
+      const show = (on) => { input.type = on ? "text" : "password"; b.setIcon(on ? "eye-off" : "eye").setTooltip(on ? "隐藏" : "显示"); };
+      show(false);
+      b.onClick(() => show(input.type === "password"));
+    });
+    x.settingEl.addClass("ll-secret");
   }
 }

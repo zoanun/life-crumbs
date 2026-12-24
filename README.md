@@ -18,7 +18,7 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 - **Automatic details:** AI works out the mood, tags and people. Entries without a photo can get a watercolor illustration. Your own text is never changed.
 - **Three homepage styles:** journal, magazine and board, with dark mode and phone layouts. Includes a mood map of the year, the last seven days, "on this day", a calendar and search.
 - **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them.
-- **Summaries:** a short summary after each week, month and year.
+- **Summaries:** written automatically every Monday for the past week, on the 1st for the past month, and on January 1 for the past year. If Obsidian isn't open that day, the summary is written the next time you open it.
 - **Private entries:** clear the 智能填充 (smart fill) checkbox and the entry is never sent to the AI.
 - **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone.
 
@@ -27,7 +27,7 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 1. Install and enable the plugin. It needs Obsidian 1.11.4 or later.
 2. Create a [ModelScope](https://modelscope.cn) account, link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
 3. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
-4. Open **Settings → Life Crumbs → 基本** and add it under **魔搭 token**.
+4. Open **Settings → Life Crumbs → 基本** and paste it into **魔搭 token**.
 5. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
 
 You can also keep a journal without a token. Only the AI features are missing.
