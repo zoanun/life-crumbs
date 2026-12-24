@@ -1,6 +1,7 @@
 import { Platform, PluginSettingTab, Setting } from "obsidian";
 import { ModelModal } from "./modals.js";
 import { CityModal } from "./city.js";
+import { parseRemote } from "./git.js";
 
 const TOKEN_URL = "https://modelscope.cn/my/myaccesstoken";
 const TABS = { base: "基本", look: "外观", ai: "AI 和资料", sync: "同步" };
@@ -35,7 +36,7 @@ export class SettingTab extends PluginSettingTab {
       else d.createDiv({ text: "存在本机的密钥存储里，不写进笔记，也不会同步。每台设备各填一次。" });
       if (!ok) { const x = d.createDiv({ text: "免费，用魔搭账号到 " }); x.createEl("a", { text: "modelscope.cn", href: TOKEN_URL }); x.appendText(" 的“访问令牌”页面复制。"); }
     } });
-    if (p.showSync()) this.gitToken(el);
+    if (p.showSync()) this.gitAccess(el);
     const city = new Setting(el).setName("常住城市").setDesc("选填，用来显示天气，只会发送这个地方的坐标。");
     city.addButton((b) => b.setButtonText(s.city || "选择城市").onClick(() => new CityModal(p, { place: s.city, done: async (c) => { b.setButtonText(c); await p.setCity(c); this.display(); } }).open()));
     if (s.city) city.addExtraButton((b) => b.setIcon("x").setTooltip("不显示天气").onClick(async () => { await p.setCity(""); this.display(); }));
@@ -68,22 +69,57 @@ export class SettingTab extends PluginSettingTab {
     if (!p.hasRepo) new Setting(el).setName("这个笔记库还没有用 git").setDesc("下面的功能只给已经用 git 同步的笔记库用。用别的方式同步的话，不用管这一页。");
     new Setting(el).setName("首页显示同步按钮").setDesc("点一下就在 Obsidian 里同步，不用打开别的应用。用 git 的笔记库，手机默认显示，电脑默认不显示；每台设备各设各的。").addToggle((t) => t.setValue(p.showSync()).onChange(async (v) => { s.syncButton = v; await this.save(); this.display(); }));
     if (p.showSync()) {
-      this.gitToken(el);
+      this.gitAccess(el, true);
       this.toggle(el, "启动时同步一次", "打开 Obsidian 时自动同步。", "syncOnStart");
+      this.toggle(el, "自动同步", "停笔一分钟后自动传上去，AI 还在补心情和配图时会等它补完；每 10 分钟查一次别的设备有没有传来新内容。电脑上如果也装了 Git 插件，只开一个就行。", "syncAfter");
     }
-    this.toggle(el, "同步失败时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。", "syncAlert");
+    this.toggle(el, "没同步时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。打开了“自动同步”的话，只有真的没传上去才提醒。", "syncAlert");
     if (!p.showSync()) return;
     new Setting(el).setName("清理空间").setHeading();
     this.toggle(el, "自动整理 .git", "同步后检查，小文件攒多了就自动合并，笔记和图片不受影响。关掉的话只提醒，由你点。", "autoTidy");
     new Setting(el).setName("整理 .git").setDesc("不想等自动整理，可以现在就做。").addButton((b) => b.setButtonText("现在整理").onClick(() => p.tidyGit()));
     if (Platform.isMobile) new Setting(el).setName("手机保留多久的历史").setDesc("整理时，把更早的旧版本从手机上清掉，省空间。现有的笔记和图片一样不少；电脑和服务器上的历史不受影响。还有内容没传上去时不会清。").addDropdown((d) => d.addOptions({ 3: "3 个月", 6: "6 个月", 12: "12 个月", 24: "24 个月", 0: "全部保留" }).setValue(String(s.keepMonths)).onChange((v) => { s.keepMonths = Number(v); this.save(); }));
   }
-  gitToken(el) {
+  // 连哪个仓库、用什么身份。令牌是哪家的由地址决定
+  gitAccess(el, more) {
+    const p = this.plugin, sync = p.settings, box = el.createDiv();
+    const draw = () => {
+      box.empty();
+      const w = p.where(), a = new Setting(box).setName("仓库地址");
+      const say = (text, cls) => { a.descEl.empty(); a.descEl.createDiv({ text, cls }); a.descEl.createDiv({ text: "笔记库同步到哪个仓库，GitHub、Gitee、GitLab 或自己搭的都行。" }); };
+      if (w) say(`已连接 ${w.host}`, "ll-ok");
+      else if (!p.hasRepo) say("这个笔记库还没有用 git，要先在电脑上建好仓库", "ll-need");
+      else say(p.remote ? "现在不是 https:// 开头的地址，同步按钮用不了" : "用同步按钮的话必填", "ll-need");
+      a.addText((t) => {
+        t.setPlaceholder("https://github.com/名字/仓库.git").setValue(w?.url || p.remote || "").setDisabled(!p.hasRepo);
+        t.inputEl.setAttribute("aria-label", "仓库地址");
+        t.inputEl.addEventListener("change", async () => {
+          const v = t.getValue().trim(), n = parseRemote(v);
+          if (v === (w?.url || p.remote || "")) return;
+          if (!n) { say("地址要像 https://github.com/名字/仓库.git 这样，没有保存", "ll-need"); return; }
+          if (n.named) { sync.gitUser = n.user; await this.save(); } // 地址里写了用户名就记下来，密码不要
+          await p.setRemote(n.named ? n.url : v);
+          draw();
+        });
+      });
+      a.settingEl.addClass("ll-secret");
+      if (more) {
+        const u = new Setting(box).setName("git 用户名").setDesc(`登录${w ? " " + w.host + " " : "那个网站"}的用户名。不填就用地址里的${w ? `“${w.user}”` : ""}，仓库在团队名下时要自己填。`);
+        u.addText((t) => t.setPlaceholder(w?.user || "").setValue(sync.gitUser).onChange((v) => { sync.gitUser = v.trim(); this.save(); })).settingEl.addClass("ll-secret");
+      }
+      this.gitToken(box, w);
+    };
+    draw();
+  }
+  gitToken(el, w) {
     const p = this.plugin;
     this.secret(el, "git 令牌", { get: () => p.gitToken(), set: (v) => p.setGitToken(v), describe: (d) => {
       const ok = p.hasGitToken();
       d.createDiv({ text: ok ? "已填好" : "用同步按钮的话必填", cls: ok ? "ll-ok" : "ll-need" });
-      d.createDiv({ text: "要有笔记仓库的读写权限。只存在这台设备上，不会同步。" });
+      const how = { github: ["GitHub", "https://github.com/settings/tokens", "，勾上 repo"], gitee: ["Gitee", "https://gitee.com/profile/personal_access_tokens", "，要能读写仓库"], gitlab: ["GitLab", `${w?.origin}/-/user_settings/personal_access_tokens`, "，勾上 write_repository"] }[w?.kind];
+      const x = d.createDiv({ text: how ? "在 " : `在${w ? " " + w.host + " " : "仓库所在网站"}的设置里新建访问令牌，要能读写仓库。` });
+      if (how) { x.createEl("a", { text: `${how[0]} 的令牌页面`, href: how[1] }); x.appendText(`新建${how[2]}。`); }
+      d.createDiv({ text: "不是登录密码。只存在这台设备上，不会同步。" });
     } });
   }
   // 输入框里显示成圆点，点眼睛才看得到。停笔一秒或离开输入框就保存，不用点按钮

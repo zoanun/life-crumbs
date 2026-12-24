@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { execFileSync, spawn } from "node:child_process";
-import { gitClutter, packOids, syncRepo, tidyRepo, unionMerge } from "../src/git.js";
+import { getRemote, gitClutter, packOids, parseRemote, setRemote, syncRepo, tidyRepo, unionMerge } from "../src/git.js";
 
 // 用真的 git 服务和真的仓库测；文件接口按 Obsidian 的样子模拟
 const G = (cwd, ...a) => execFileSync("git", ["-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "user.name=pc", "-c", "user.email=pc@x", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -86,6 +86,31 @@ test("同步：上传时别的设备抢先，自动再拉一次；令牌错、�
   fs.writeFileSync(path.join(ph, ".git/index.lock"), ""); await assert.rejects(go(), (e) => e.kind === "busy"); fs.unlinkSync(path.join(ph, ".git/index.lock"));
   wh("手机.md", "机\n"); let n = 0; const steps = []; await go({ say: (s) => steps.push(s), request: async (q) => { if (/service=git-receive-pack/.test(q.url) && !n++) { wp("抢先.md", "先\n"); up("抢先"); } return request(q); } });
   same(); assert.equal(rd(ph, "抢先.md"), "先\n"); assert.ok(steps.includes("正在上传"));
+}));
+
+test("同步：上次提交了没传成，再同步时数量也说对", { concurrency: true }, () => world(async ({ wh, bare, go, same }) => {
+  wh("断网一.md", "1\n"); await assert.rejects(go({ request: async (q) => { if (/git-receive-pack/.test(q.url)) throw new Error("断网"); return request(q); } }), (e) => e.kind === "network");
+  wh("断网二.md", "2\n"); const r = await go(); assert.equal(r.sent, 2); same(); assert.equal(G(bare, "show", "main:断网一.md"), "1"); assert.equal((await go()).sent, 0);
+}));
+
+test("仓库地址：认得出是哪家，不显示密码；能改，改完用填的用户名同步", { concurrency: true }, () => world(async ({ ph, wh, go, same }) => {
+  const k = (u) => { const x = parseRemote(u); return x && [x.host, x.path, x.user, x.kind]; };
+  assert.deepEqual(k("https://github.com/me/notes.git"), ["github.com", "me/notes", "me", "github"]); assert.deepEqual(k("https://gitee.com/team/notes"), ["gitee.com", "team/notes", "team", "gitee"]); assert.deepEqual(k("https://gitlab.example.com/a/b/c.git"), ["gitlab.example.com", "a/b/c", "a", "gitlab"]);
+  assert.deepEqual(k("https://bob:pa%40ss@git.x.top:27810/team/n.git"), ["git.x.top", "team/n", "bob", ""]); assert.equal(parseRemote("https://bob:pw@git.x.top:27810/team/n.git").url, "https://git.x.top:27810/team/n.git");
+  for (const bad of ["", "git@github.com:me/notes.git", "ssh://git@x/me/n", "github.com/me/notes", "https://github.com/me"]) assert.equal(parseRemote(bad), null, bad);
+  const a = adapterOf(ph), was = await getRemote(a); assert.equal(was, G(ph, "remote", "get-url", "origin"));
+  await setRemote(a, "https://gitee.com/x/y.git"); assert.equal(G(ph, "remote", "get-url", "origin"), "https://gitee.com/x/y.git"); assert.match(G(ph, "config", "--get-all", "remote.origin.fetch"), /refs\/heads/);
+  G(ph, "remote", "remove", "origin"); assert.equal(await getRemote(a), ""); await assert.rejects(go(), (e) => e.kind === "repo" && /仓库地址/.test(e.message));
+  await setRemote(a, was); wh("换地址后.md", "1\n"); const seen = new Set(); await go({ user: "me", request: async (q) => { const h = q.headers?.Authorization || q.headers?.authorization; if (h) seen.add(atob(h.slice(6)).split(":")[0]); return request(q); } }); assert.deepEqual([...seen], ["me"]); same();
+}));
+
+test("Windows 默认的换行转换：没改的不算改动，改了的存成原来的换行，图片不动", { concurrency: true }, () => world(async ({ ph, bare, wh, wp, rd, up, go }) => {
+  const C = (...x) => execFileSync("git", ["-c", "core.quotepath=false", "-c", "core.autocrlf=true", ...x], { cwd: ph, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  G(ph, "config", "--unset", "core.autocrlf"); for (const f of ["备忘/购物.md", "旧的.md", "日志/2026/2026-12-24.md"]) fs.rmSync(path.join(ph, f)); C("checkout", "-q", "--", "."); assert.match(rd(ph, "备忘/购物.md"), /一\r\n/);
+  const r0 = await go({ win: true }); assert.equal(r0.sent, 0); assert.equal(G(ph, "rev-parse", "HEAD"), G(bare, "rev-parse", "main")); assert.equal(C("status", "--porcelain"), "");
+  wh("备忘/购物.md", "一\r\n二\r\n三\r\n四\r\n"); const r1 = await go({ win: true }); assert.equal(r1.sent, 1); assert.equal(execFileSync("git", ["show", "main:备忘/购物.md"], { cwd: bare, encoding: "utf8" }), "一\n二\n三\n四\n"); assert.equal(C("status", "--porcelain"), "");
+  G(path.join(ph, "../pc"), "pull", "-q", "origin", "main"); wp("旧的.md", "电脑改\n"); up("改"); assert.equal((await go({ win: true })).got, 1); assert.equal(rd(ph, "旧的.md"), "电脑改\n"); assert.equal(C("status", "--porcelain"), "");
+  const pic = Buffer.from([0, 13, 10, 255, 13, 10]); wh("图二.webp", pic); await go({ win: true }); assert.deepEqual(execFileSync("git", ["show", "main:图二.webp"], { cwd: bare }), pic);
 }));
 
 test("两边都留的合并只用在日志和资料", () => {

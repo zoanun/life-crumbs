@@ -10,8 +10,18 @@ const missing = (p) => Object.assign(new Error(`ENOENT: ${p}`), { code: "ENOENT"
 const clean = (p) => p.replace(/^\.?\/+/, "").replace(/\/+$/, "").replace(/\/{2,}/g, "/");
 const exact = (u8) => (u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
 
+// Windows 版 git 默认取出时把换行变成两个字符，存回去时再变回来。这里读笔记时也变回来，免得每个文件都像改过
+function toLf(u8) {
+  let n = 0;
+  for (let i = 0; i < u8.length; i++) { if (u8[i] === 0) return u8; if (u8[i] === 13 && u8[i + 1] === 10) n++; } // 有 0 的是图片之类，不动
+  if (!n) return u8;
+  const out = new Uint8Array(u8.length - n);
+  for (let i = 0, k = 0; i < u8.length; i++) if (!(u8[i] === 13 && u8[i + 1] === 10)) out[k++] = u8[i];
+  return out;
+}
+
 // 把 Obsidian 的文件接口包装成 git 库要的样子
-export function gitFs(adapter) {
+export function gitFs(adapter, lf = false) {
   const stat = async (path) => {
     const p = clean(path), s = p ? await adapter.stat(p) : { type: "folder", ctime: 0, mtime: 0, size: 0 };
     if (!s) throw missing(p);
@@ -24,7 +34,9 @@ export function gitFs(adapter) {
     async readFile(path, opt) {
       const p = clean(path), text = (opt?.encoding || opt) === "utf8";
       if (!(await adapter.exists(p))) throw missing(p);
-      return text ? adapter.read(p) : new Uint8Array(await adapter.readBinary(p));
+      if (text) return adapter.read(p);
+      const u8 = new Uint8Array(await adapter.readBinary(p));
+      return lf && !p.startsWith(".git/") ? toLf(u8) : u8;
     },
     async writeFile(path, data) { const p = clean(path); return typeof data === "string" ? adapter.write(p, data) : adapter.writeBinary(p, exact(data)); },
     async unlink(path) { const p = clean(path); if (!(await adapter.exists(p))) throw missing(p); return adapter.remove(p); },
@@ -76,17 +88,40 @@ export const unionMerge = (both) => ({ contents: [base, ours, theirs], path }) =
 
 const at = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
+// 地址里的主机、仓库和用户名。user 是地址里写着的，没有就用仓库前面那一段
+export function parseRemote(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  const path = u.pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
+  if (!/^https?:$/.test(u.protocol) || !path.includes("/")) return null;
+  const named = !!u.username, user = named ? decodeURIComponent(u.username) : path.split("/")[0];
+  const host = u.hostname, kind = host === "github.com" ? "github" : host === "gitee.com" ? "gitee" : /(^|\.)gitlab\./.test(host) ? "gitlab" : "";
+  u.username = u.password = "";
+  return { url: u.href, origin: u.origin, host, path, user, named, kind }; // url 里不带用户名和密码，可以显示出来
+}
+const REMOTE = "remote.origin.url";
+export async function getRemote(adapter) {
+  if (!(await adapter.exists(".git/config"))) return "";
+  return (await git.getConfig({ fs: gitFs(adapter), dir: "/", path: REMOTE })) || "";
+}
+export async function setRemote(adapter, url) {
+  const o = { fs: gitFs(adapter), dir: "/" }, had = await git.getConfig({ ...o, path: REMOTE });
+  if (had) return git.setConfig({ ...o, path: REMOTE, value: url });
+  return git.addRemote({ ...o, remote: "origin", url });
+}
+
 // lock(fn)：和插件自己的写入排队，只在动本地文件时用，联网时不占着
-export async function syncRepo({ adapter, request, token, folder = "日志", lock = (f) => f(), say = () => {}, message = "手机同步" }) {
-  const fs = gitFs(adapter), http = gitHttp(request), dir = "/", o = { fs, dir, cache: {} };
+export async function syncRepo({ adapter, request, token, folder = "日志", lock = (f) => f(), say = () => {}, message = "手机同步", user = "", win = false }) {
+  // 仓库自己写明不转换的，就不转换
+  const lf = win && !/^(false|input)$/i.test(String((await adapter.exists(".git/config")) ? (await git.getConfig({ fs: gitFs(adapter), dir: "/", path: "core.autocrlf" })) ?? "" : ""));
+  const fs = gitFs(adapter, lf), http = gitHttp(request), dir = "/", o = { fs, dir, cache: {} };
   if (!(await adapter.exists(".git/HEAD"))) throw new SyncError("repo", "这个笔记库还没有接上 git 仓库");
   if (await adapter.exists(".git/index.lock")) throw new SyncError("busy", "另一个程序正在同步，稍等再试");
   if (await adapter.exists(".git/MERGE_HEAD")) throw new SyncError("conflict", "上次合并还没处理完，请先用别的 git 工具处理好");
-  const branch = await git.currentBranch(o), url = await git.getConfig({ ...o, path: "remote.origin.url" });
-  if (!branch || !/^https?:\/\//.test(url || "")) throw new SyncError("repo", "笔记库没有设置 http(s) 的远端仓库地址");
-  const owner = new URL(url).pathname.split("/")[1] || "git", mine = `refs/heads/${branch}`, theirs = `refs/remotes/origin/${branch}`;
+  const branch = await git.currentBranch(o), url = await git.getConfig({ ...o, path: REMOTE }), where = parseRemote(url || "");
+  if (!branch || !where) throw new SyncError("repo", "还没有填仓库地址，或者不是 https:// 开头的地址。请到设置的“同步”里填");
+  const owner = where.path.split("/")[0], mine = `refs/heads/${branch}`, theirs = `refs/remotes/origin/${branch}`;
   const author = { name: (await git.getConfig({ ...o, path: "user.name" })) || owner, email: (await git.getConfig({ ...o, path: "user.email" })) || `${owner}@localhost` };
-  const auth = { onAuth: () => ({ username: owner, password: token }), onAuthFailure: () => ({ cancel: true }) };
+  const auth = { onAuth: () => ({ username: user || where.user, password: token }), onAuthFailure: () => ({ cancel: true }) };
   const head = () => git.resolveRef({ ...o, ref: mine });
   const both = (p) => p.endsWith(".md") && (p.startsWith(`${folder}/`) || p.startsWith(`${NOTE_DIR}/`));
   // git 库不写操作记录，自己补一行，“多久没同步”的提醒要看它
@@ -101,7 +136,6 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
     if (!changed) return;
     const from = await head(), msg = `${message} ${at()}`, to = await git.commit({ ...o, message: msg, author });
     await note(from, to, `commit: ${msg}`);
-    sent += changed;
   });
   const fetch = () => git.fetch({ ...o, http, remote: "origin", ref: branch, singleBranch: true, tags: false, ...auth });
   const merge = () => lock(async () => {
@@ -128,6 +162,7 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
       say("正在拉取"); await fetch(); await commit(); await merge();
       if ((await head()) === (await git.resolveRef({ ...o, ref: theirs }))) break;
       say("正在上传");
+      sent = (await changes(o, await git.resolveRef({ ...o, ref: theirs }), await head())).length; // 连同上次没传成的一起算
       try { await git.push({ ...o, http, remote: "origin", ref: branch, ...auth }); break; } catch (e) {
         if (i < 2 && (e.code === "PushRejectedError" || e.code === "GitPushError")) continue; // 刚好别的设备先传了，再拉一次
         throw e;

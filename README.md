@@ -20,7 +20,7 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 - **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them.
 - **Summaries:** written automatically every Monday for the past week, on the 1st for the past month, and on January 1 for the past year. If Obsidian isn't open that day, the summary is written the next time you open it.
 - **Private entries:** clear the 智能填充 (smart fill) checkbox and the entry is never sent to the AI.
-- **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone.
+- **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone. New entries are synced automatically.
 
 ## Get started
 
@@ -57,7 +57,7 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 | ModelScope, `www.modelscope.cn` | Looking for available image models | Nothing from your journal |
 | Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
 | Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |
-| Your own Git server | You use the sync button | The files Git tracks in your vault |
+| Your own Git server | The sync button is turned on: at startup, about a minute after you stop writing, every 10 minutes, and when you select the button | The files Git tracks in your vault |
 
 - The ModelScope token and the Git token are kept in Obsidian's secret storage on each device. They are not written to your notes or synced.
 - You can instead put a `config.json` with `{"modelscopeToken": "..."}` in the plugin folder to share the token between devices. It is plain text, so only do this in a private repository.

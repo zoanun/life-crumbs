@@ -1,4 +1,5 @@
 import test from "node:test";
+import { AutoSync } from "../src/autosync.js";
 import { fit, lastSpan, spanOf, sumKey, sumLines, sumPath } from "../src/sums.js";
 import assert from "node:assert/strict";
 import * as F from "../src/format.js";
@@ -296,4 +297,17 @@ test("小结：私密的不给；太长时每段日子都留着；年小结用�
 
 test("兼容：源码里没有旧 iPhone 不支持的“往回看”正则", async () => {
   const fs = await import("node:fs"); for (const f of fs.readdirSync(new URL("../src/", import.meta.url))) assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8")), f);
+});
+
+test("记完自动同步：停笔一分钟才传，等 AI，拉下来的文件不算，途中写的不漏，失败过一会儿再试", () => {
+  const m = 60e3, T = 1e12, a = new AutoSync(), due = (now, jobs = 0) => a.due({ jobs, now });
+  assert.equal(due(T), false); a.touch("日志/a.md", T); assert.equal(due(T + 30e3), false); a.touch("日志/a.md", T + 40e3); assert.equal(due(T + 70e3), false); assert.equal(due(T + 101e3), true);
+  assert.equal(due(T + 5 * m, 1), false); assert.equal(due(T + 11 * m, 1), true);
+  a.begin(); assert.equal(due(T + 20 * m), false); a.touch("日志/b.md", T); a.done(["日志/b.md"], T + 20 * m); a.touch("日志/b.md", T + 20 * m + 3e3); assert.equal(due(T + 60 * m), false, "拉下来的不算");
+  a.touch("日志/b.md", T + 21 * m); assert.equal(due(T + 23 * m), true, "之后自己改的要算");
+  a.begin(); a.touch("日志/c.md"); a.done(["日志/b.md"], T + 24 * m); assert.equal(due(T + 26 * m), true, "同步途中写的不漏");
+  a.begin(); a.fail({ kind: "network", message: "连不上" }, T + 30 * m); assert.equal(a.error, "连不上"); assert.equal(due(T + 34 * m), false); assert.equal(due(T + 35 * m), true);
+  a.begin(); a.fail({ kind: "conflict", message: "冲突" }, T + 40 * m); assert.equal(due(T + 60 * m), false); assert.equal(due(T + 70 * m), true); a.begin(); a.done([], T + 71 * m); assert.equal(a.error, ""); assert.equal(due(T + 99 * m), false);
+  const c = new AutoSync(); c.begin(T); assert.equal(c.look(T + 11 * m), false); c.done([], T); assert.equal(c.look(T + 9 * m), false); assert.equal(c.look(T + 10 * m), true); c.touch("日志/x.md", T + 10 * m); assert.equal(c.look(T + 10 * m + 1), false, "有东西要传就等它");
+  const b = new AutoSync(); b.begin(); b.fail({ kind: "network", message: "x" }, T); assert.equal(b.due({ jobs: 0, now: T + 99 * m }), false, "本来没有改动，失败了也不用反复试");
 });
