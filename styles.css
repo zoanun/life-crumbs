@@ -10,13 +10,13 @@
 /* 骨架 */
 .view-content.lifelog{padding:0;position:relative;overflow:hidden;background:var(--bg);color:var(--ink)}
 .ll-scroll{height:100%;overflow:auto;background:var(--bg);container-type:inline-size}
-.ll-page{font:15px/1.75 "Microsoft YaHei","PingFang SC",var(--font-interface),sans-serif;min-height:100%}
+.ll-page{--w:1180px;font:15px/1.75 "Microsoft YaHei","PingFang SC",var(--font-interface),sans-serif;min-height:100%}
 .lifelog.lifelog button,.ll-comp.ll-comp button{font:inherit;color:inherit;height:auto;min-height:0;min-width:0;padding:0;gap:0;box-shadow:none;border-radius:0;white-space:normal;cursor:pointer}
 .lifelog.lifelog :is(h1,h2),.lifelog.lifelog p{margin:0}
 .lifelog.lifelog :is(h1,h2){font-family:var(--head);color:var(--ink);letter-spacing:0}
 .lifelog.lifelog button:focus-visible,.ll-comp.ll-comp button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.lifelog.lifelog .ll-bar{display:flex;justify-content:flex-end;gap:8px;padding:10px 20px 0;font-size:13px}
-.lifelog.lifelog .ll-find{flex:0 1 240px;min-width:0;margin-right:auto;height:auto;padding:4px 12px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:none}
+.lifelog.lifelog .ll-bar{display:flex;justify-content:flex-end;gap:8px;max-width:var(--w);margin:0 auto;padding:10px 24px 0;font-size:13px}
+.lifelog.lifelog .ll-find{flex:1 1 0;min-width:0;height:auto;padding:4px 12px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:none}
 .lifelog.lifelog .ll-find::placeholder{color:var(--sub);opacity:1}.lifelog.lifelog .ll-find:focus{border-color:var(--accent);box-shadow:none}
 .lifelog.lifelog.ll-searching .ll-hd,.lifelog.lifelog.ll-searching .ll-body>.ll-comp{display:none}
 .lifelog.lifelog .ll-mark{background:#f2c94c80;color:inherit;border-radius:2px}
@@ -27,7 +27,7 @@
 .lifelog.lifelog .ll-btn.ll-main,.ll-comp.ll-comp .ll-btn.ll-main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .lifelog.lifelog .ll-link{background:transparent;border:0;padding:0;color:var(--accent)}.lifelog.lifelog .ll-link:hover{text-decoration:underline}
 .ll-sub{color:var(--sub);font-size:13px}.ll-warn{color:var(--text-error)}
-.ll-body{max-width:1180px;margin:auto;padding:22px 24px 90px}
+.ll-body{max-width:var(--w);margin:auto;padding:22px 24px 90px}
 .ll-hd{display:flex;align-items:flex-end;gap:22px;margin-bottom:22px}
 .lifelog.lifelog .ll-hd h1{font-size:46px;line-height:1.1;font-weight:600}
 .ll-meta{color:var(--sub)}
@@ -201,7 +201,7 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 .lifelog.lifelog[data-skin=journal] .ll-w.note :is(h2,.ll-link){color:#5c4526}
 
 /* 杂志 */
-.lifelog[data-skin=magazine] .ll-body{max-width:1060px;padding-top:40px}
+.lifelog[data-skin=magazine] .ll-page{--w:1060px}.lifelog[data-skin=magazine] .ll-body{padding-top:40px}
 .lifelog[data-skin=magazine] .ll-hd{flex-wrap:wrap;margin-bottom:34px;row-gap:14px}
 .lifelog.lifelog[data-skin=magazine] .ll-hd h1{font-size:clamp(58px,10cqw,116px);font-weight:400;letter-spacing:-.03em}.lifelog[data-skin=magazine] .ll-nav{flex-basis:100%}
 .lifelog.lifelog[data-skin=magazine] .ll-comp{border-width:0 0 1px;padding:0 0 14px;margin-bottom:52px}
@@ -217,7 +217,7 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 .lifelog:is([data-skin=magazine],[data-skin=board]) .ll-w.year{grid-column:1/-1}
 
 /* 看板 */
-.lifelog[data-skin=board] .ll-body{max-width:1340px;padding-top:14px}
+.lifelog[data-skin=board] .ll-page{--w:1340px}.lifelog[data-skin=board] .ll-body{padding-top:14px}
 .lifelog.lifelog[data-skin=board] .ll-hd h1{font-size:30px}.lifelog[data-skin=board] .ll-hd{margin-bottom:16px;align-items:center}
 .lifelog[data-skin=board] .ll-comp{margin-bottom:18px}
 .lifelog[data-skin=board] .ll-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:18px}
@@ -265,7 +265,7 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 
 /* 窄屏：看首页自己的宽度，不看整个窗口 */
 @container (max-width:760px){
- .lifelog.lifelog .ll-bar{padding:8px 12px 0;flex-wrap:wrap}.lifelog.lifelog .ll-find{order:-2;flex:1 1 calc(100% - 100px);min-width:0}.lifelog.lifelog .ll-sync{order:-1;flex:none}
+ .lifelog.lifelog .ll-bar{padding:8px 16px 0;flex-wrap:wrap}.lifelog.lifelog .ll-find{order:-2;flex:1 1 calc(100% - 100px);min-width:0}.lifelog.lifelog .ll-sync{order:-1;flex:none}
  .lifelog.lifelog .ll-body{padding:18px 16px 110px}
  .lifelog.lifelog .ll-hd{display:block}.lifelog.lifelog .ll-hd h1{font-size:36px;margin-bottom:6px}.ll-weather{margin:12px 0 0}
  .lifelog.lifelog .ll-grid{display:block}.lifelog.lifelog .ll-side{grid-template-columns:minmax(0,1fr);margin-top:28px}
