@@ -83,9 +83,9 @@ export class SettingTab extends PluginSettingTab {
       "魔粒是 AI 的免费额度，每天登录一次魔搭才会发。",
     ], describe: (d) => {
       const ok = !!p.token();
-      d.createDiv({ text: ok ? "已填好" : "必填，填了 AI 才能用", cls: ok ? "ll-ok" : "ll-need" });
-      if (ok) p.creditLink(d.createDiv(), "去魔搭领魔粒");
-      else d.createDiv().createEl("a", { text: "去魔搭复制访问令牌（免费）", href: TOKEN_URL });
+      if (ok) { p.creditLink(d.createDiv(), "去魔搭领魔粒"); return; }
+      d.createDiv({ text: "必填，填了 AI 才能用", cls: "ll-need" });
+      d.createDiv().createEl("a", { text: "去魔搭复制访问令牌（免费）", href: TOKEN_URL });
     } });
     this.row(el, "AI 模型", "看看现在用的是哪个 AI。平时不用管。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
     new Setting(el).setName("配图").setHeading();
@@ -126,7 +126,7 @@ export class SettingTab extends PluginSettingTab {
       closeTip(); box.empty();
       const w = p.where(), a = this.row(box, "仓库地址", ["笔记在网上存放的地方。", "删掉地址就不再同步，笔记都还在。"]);
       const say = (text, cls) => { a.descEl.empty(); a.descEl.createDiv({ text, cls }); };
-      if (w) say(w.kind ? `已填好，${{ github: "GitHub", gitee: "Gitee", gitlab: "GitLab" }[w.kind]}` : "已填好", "ll-ok");
+      if (w) a.descEl.empty();
       else if (!p.hasRepo) say("这个笔记库还没有用 git，要先在电脑上建好仓库", "ll-need");
       else say(p.remote ? "现在不是 https:// 开头的地址，同步不了" : "必填，填了才能同步", "ll-need");
       const shown = w?.url || p.remote || "";
@@ -158,7 +158,7 @@ export class SettingTab extends PluginSettingTab {
     const p = this.plugin;
     this.secret(el, "git 令牌", { get: () => p.gitToken(), set: (v) => p.setGitToken(v), tip: "相当于一把钥匙，有了它才能同步。不是登录密码，只存在这台设备上。", describe: (d) => {
       const ok = p.hasGitToken();
-      d.createDiv({ text: ok ? "已填好" : "必填，填了才能同步", cls: ok ? "ll-ok" : "ll-need" });
+      if (!ok) d.createDiv({ text: "必填，填了才能同步", cls: "ll-need" });
       if (!ok) {
         const how = { github: ["GitHub", "https://github.com/settings/tokens", "，勾上 repo"], gitee: ["Gitee", "https://gitee.com/profile/personal_access_tokens", "，要能读写仓库"], gitlab: ["GitLab", `${w?.origin}/-/user_settings/personal_access_tokens`, "，勾上 write_repository"] }[w?.kind];
         const x = d.createDiv({ text: how ? "在 " : "在仓库所在网站的设置里新建访问令牌，要能读写仓库。" }); // 自己搭的不写出网址，免得截图时带出去

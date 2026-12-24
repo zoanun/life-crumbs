@@ -303,7 +303,7 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 .ll-tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--background-modifier-border);overflow-x:auto}
 .ll-tabs.ll-tabs button{flex:none;width:auto;height:auto;min-height:40px;padding:8px 14px;background:transparent;box-shadow:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--text-muted);font-size:var(--font-ui-medium)}
 .ll-tabs.ll-tabs button[aria-selected=true]{color:var(--text-normal);border-bottom-color:var(--interactive-accent);font-weight:600}
-.ll-need{color:var(--text-error);font-weight:600}.ll-ok{color:var(--text-success)}
+.ll-need{color:var(--text-error);font-weight:600}
 .ll-secret input{width:260px}.is-phone .ll-secret .setting-item-control{display:flex;flex-direction:row;align-items:center;gap:8px}.is-phone .ll-secret input{flex:1;width:auto;min-width:0}
 /* 提示框里的“登录”：金色大字，下划线有光流过。这个提示框固定用深底，免得金色看不清 */
 .notice.ll-low.ll-low{background:#2f2a26;color:#fffaf0}
