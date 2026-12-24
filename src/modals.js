@@ -123,7 +123,6 @@ export class ModelModal extends Modal {
         if (r.error) tr.title = r.error;
       }
     }
-    el.createEl("p", { text: "魔搭不公布免费截止日期，这里记的是插件实际调用成功的日期。配图模型用到时才试。", cls: "ll-sub" });
     const row = el.createDiv("ll-row ll-end");
     row.createSpan({ text: status, cls: "ll-hint" });
     const go = row.createEl("button", { text: "重新查找", cls: "mod-cta" });
