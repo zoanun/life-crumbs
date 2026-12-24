@@ -10,7 +10,7 @@ import { KINDS, waiting } from "./notes.js";
 import { CityModal } from "./city.js";
 
 export const VIEW = "life-log-home";
-const SKINS = { journal: "手账", magazine: "杂志", board: "看板" };
+export const SKINS = { journal: "手账", magazine: "杂志", board: "看板" };
 const WD = "日一二三四五六";
 const toDate = (s) => new Date(`${s}T12:00:00`);
 const human = (s) => { const d = toDate(s); return `${d.getMonth() + 1}月${d.getDate()}日`; };
@@ -94,6 +94,7 @@ export class HomeView extends ItemView {
     this.seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === this.contentEl.dataset.skin));
     this.comp.say(); this.comp.sync();
     this.sb.toggleClass("ll-off", !p.showSync()); this.sb.toggleClass("on", !!p.syncing); this.sb.disabled = !!p.syncing;
+    if (!p.smart() && this.filter && this.filter.key !== "search") this.filter = null;
     const sf = this.filter?.key === "search";
     this.contentEl.toggleClass("ll-searching", sf);
     if (!sf && this.find.ownerDocument.activeElement !== this.find) this.find.value = "";
@@ -150,7 +151,7 @@ export class HomeView extends ItemView {
       for (const x of "一二三四五六日") g.createSpan({ text: x, cls: "ll-cw" });
       for (let i = (new Date(y, m - 1, 1, 12).getDay() + 6) % 7; i > 0; i--) g.createSpan();
       for (let n = 1, last = new Date(y, m, 0).getDate(); n <= last; n++) {
-        const k = dayOf(new Date(y, m - 1, n, 12)), es = this.plugin.days.get(k)?.entries || [], ms = dayMoods(es), mood = ms.map((x) => x.mood).join("、");
+        const k = dayOf(new Date(y, m - 1, n, 12)), es = this.plugin.days.get(k)?.entries || [], ms = this.plugin.smart() ? dayMoods(es) : [], mood = ms.map((x) => x.mood).join("、");
         const b = g.createEl("button", { text: String(n), attr: { "aria-label": `${human(k)}${es.length ? `，${es.length} 条${mood ? "，" + mood : ""}` : ""}` } });
         b.disabled = k > today;
         if (es.length) { b.addClass("has"); b.style.setProperty("--dot", moodPaint(ms) || "var(--sub)"); }
@@ -308,8 +309,8 @@ export class HomeView extends ItemView {
     if (showDay) top.createEl("button", { text: rec.day.slice(0, 4) === String(new Date().getFullYear()) ? human(rec.day) : rec.day, cls: "ll-link" }).onclick = () => this.go(rec.day);
     top.createEl("time", { text: e.time });
     if (from) this.noteLink(top, from, from);
-    const job = e.id && p.queue.find(e.id, "analyze"), art = e.id && p.queue.find(e.id, "image");
-    if (e.id) {
+    const on = e.id && p.smart(), job = on && p.queue.find(e.id, "analyze"), art = on && p.queue.find(e.id, "image");
+    if (!p.smart()) { /* 智能填充关掉时，只显示时间和内容 */ } else if (e.id) {
       const wait = !e.mood && job, b = top.createEl("button", { cls: "ll-mood", attr: { "aria-label": "修改心情" } });
       const ms = moodsOf(e);
       for (const m of ms) { b.createSpan("ll-dot").style.background = MOODS[m]; b.appendText(m); }
@@ -336,7 +337,7 @@ export class HomeView extends ItemView {
       }
     }
     const g = x.createDiv("ll-tags");
-    for (const t of e.tags) this.picker(g.createEl("button", { text: `#${t}`, cls: "ll-link" }), "tags", t);
+    if (p.smart()) for (const t of e.tags) this.picker(g.createEl("button", { text: `#${t}`, cls: "ll-link" }), "tags", t);
     const src = art ? (art.taskId ? "配图中…" : "配图排队中") : "";
     if (src) g.createSpan({ text: src, cls: "ll-src", attr: art?.error ? { title: art.error } : {} });
     if (!g.childElementCount) g.remove();
@@ -346,10 +347,10 @@ export class HomeView extends ItemView {
     const p = this.plugin, m = new Menu(), hasAI = e.images.some(isAI);
     const add = (t, icon, fn) => m.addItem((i) => i.setTitle(t).setIcon(icon).onClick(fn));
     add("编辑原文", "pencil", () => new InputModal(this.app, { title: "编辑原文", plugin: p, value: e.text, long: true, ok: "确定修改", done: (v) => p.confirmEdit(rec, e, v, true),
-      hint: e.private ? "" : hasAI ? "确定后会重新判断心情和标签，并按新内容重画配图。" : "确定后会重新判断心情和标签。",
-      extra: hasAI && !e.private ? { text: "只改文字，不换图", done: (v) => p.confirmEdit(rec, e, v, false) } : null }).open());
-    add("修改标签", "tags", () => new InputModal(this.app, { title: "修改标签", value: e.tags.join(" "), hint: "用空格隔开。", done: (v) => p.setTags(rec, e, [...new Set(v.split(/\s+/).map(cleanTag).filter(Boolean))]) }).open());
-    if (e.text && !e.private) {
+      hint: e.private || !p.smart() ? "" : hasAI ? "确定后会重新判断心情和标签，并按新内容重画配图。" : "确定后会重新判断心情和标签。",
+      extra: hasAI && !e.private && p.smart() ? { text: "只改文字，不换图", done: (v) => p.confirmEdit(rec, e, v, false) } : null }).open());
+    if (p.smart()) add("修改标签", "tags", () => new InputModal(this.app, { title: "修改标签", value: e.tags.join(" "), hint: "用空格隔开。", done: (v) => p.setTags(rec, e, [...new Set(v.split(/\s+/).map(cleanTag).filter(Boolean))]) }).open());
+    if (e.text && !e.private && p.smart()) {
       add("重新判断心情和标签", "refresh-cw", () => p.reanalyze(rec, e));
       add(hasAI ? "换一张配图" : "生成配图", "image", () => p.makeImage(rec, e));
     }
@@ -367,29 +368,32 @@ export class HomeView extends ItemView {
     const el = this.side, p = this.plugin;
     el.empty();
     const box = (title, cls = "") => { const w = el.createDiv(`ll-w ${cls}`); w.createEl("h2", { text: title }); return w; };
-    // 一年
-    const y = Number(day.slice(0, 4)), yr = box(y === Number(today.slice(0, 4)) ? "这一年的心情" : `${y}年的心情`, "year"), heat = yr.createDiv("ll-heat");
-    const first = new Date(y, 0, 1, 12);
-    for (let i = (first.getDay() + 6) % 7; i > 0; i--) heat.createSpan("off");
-    for (let d = first; d.getFullYear() === y; d = new Date(y, d.getMonth(), d.getDate() + 1, 12)) {
-      const k = dayOf(d), r = p.days.get(k), n = r?.entries.length, ms = dayMoods(r?.entries || []);
-      const c = heat.createEl(k <= today ? "button" : "span", { attr: { title: `${human(k)}${n ? `，${n} 条${ms.length ? "，" + ms.map((x) => x.mood).join("、") : ""}` : ""}` } });
-      if (n) { c.addClass("on"); c.style.background = moodPaint(ms, "135deg"); }
-      if (k <= today) { c.setAttribute("aria-label", c.title); c.onclick = () => this.go(k); }
-      if (k === day) c.addClass("cur");
-    }
-    const lg = yr.createDiv("ll-lg");
-    for (const [k, v] of Object.entries(MOODS)) { const s = lg.createSpan(); s.createSpan("ll-dot").style.background = v; s.appendText(k); }
-    // 从今天往回，每七天一排；在同一排里点来点去格子不动，只移动高亮
-    const back = Math.max(0, Math.floor(Math.round((toDate(today) - toDate(day)) / 864e5) / 7)) * 7;
-    const at = (n) => { const d = toDate(today); d.setDate(d.getDate() - back - n); return d; };
-    const wk = box(back ? `${human(dayOf(at(6)))}到${human(dayOf(at(0)))}的心情` : "最近七天").createDiv("ll-week");
-    for (let i = 6; i >= 0; i--) {
-      const d = at(i), k = dayOf(d), ms = dayMoods(p.days.get(k)?.entries || []), c = wk.createEl("button", { attr: { "aria-label": human(k) } });
-      c.onclick = () => this.go(k);
-      if (k === day) { c.addClass("cur"); c.setAttribute("aria-current", "date"); }
-      c.createEl("b").style.background = moodPaint(ms);
-      c.createDiv({ text: k === today ? "今天" : WD[d.getDay()] }); for (const t of ms.length ? ms.map((x) => x.mood) : ["无"]) c.createDiv({ text: t });
+    // 心情、小结、人物都是智能填充给的，关掉就不显示
+    if (p.smart()) {
+      // 一年
+      const y = Number(day.slice(0, 4)), yr = box(y === Number(today.slice(0, 4)) ? "这一年的心情" : `${y}年的心情`, "year"), heat = yr.createDiv("ll-heat");
+      const first = new Date(y, 0, 1, 12);
+      for (let i = (first.getDay() + 6) % 7; i > 0; i--) heat.createSpan("off");
+      for (let d = first; d.getFullYear() === y; d = new Date(y, d.getMonth(), d.getDate() + 1, 12)) {
+        const k = dayOf(d), r = p.days.get(k), n = r?.entries.length, ms = dayMoods(r?.entries || []);
+        const c = heat.createEl(k <= today ? "button" : "span", { attr: { title: `${human(k)}${n ? `，${n} 条${ms.length ? "，" + ms.map((x) => x.mood).join("、") : ""}` : ""}` } });
+        if (n) { c.addClass("on"); c.style.background = moodPaint(ms, "135deg"); }
+        if (k <= today) { c.setAttribute("aria-label", c.title); c.onclick = () => this.go(k); }
+        if (k === day) c.addClass("cur");
+      }
+      const lg = yr.createDiv("ll-lg");
+      for (const [k, v] of Object.entries(MOODS)) { const s = lg.createSpan(); s.createSpan("ll-dot").style.background = v; s.appendText(k); }
+      // 从今天往回，每七天一排；在同一排里点来点去格子不动，只移动高亮
+      const back = Math.max(0, Math.floor(Math.round((toDate(today) - toDate(day)) / 864e5) / 7)) * 7;
+      const at = (n) => { const d = toDate(today); d.setDate(d.getDate() - back - n); return d; };
+      const wk = box(back ? `${human(dayOf(at(6)))}到${human(dayOf(at(0)))}的心情` : "最近七天").createDiv("ll-week");
+      for (let i = 6; i >= 0; i--) {
+        const d = at(i), k = dayOf(d), ms = dayMoods(p.days.get(k)?.entries || []), c = wk.createEl("button", { attr: { "aria-label": human(k) } });
+        c.onclick = () => this.go(k);
+        if (k === day) { c.addClass("cur"); c.setAttribute("aria-current", "date"); }
+        c.createEl("b").style.background = moodPaint(ms);
+        c.createDiv({ text: k === today ? "今天" : WD[d.getDay()] }); for (const t of ms.length ? ms.map((x) => x.mood) : ["无"]) c.createDiv({ text: t });
+      }
     }
     // 那年今日
     const past = p.all().filter((r) => r.day.slice(5) === day.slice(5) && r.day < day && r.entries.length).slice(0, 3);
@@ -401,17 +405,20 @@ export class HomeView extends ItemView {
         w.createEl("p", { text: t ? (t.length > 90 ? t.slice(0, 90) + "…" : t) : `记了 ${r.entries.length} 条` });
       }
     }
-    // 今天看刚过去的，别的日子看它所在的。去年的小结在一月里一直显示，之后翻到去年的日子就能看到
-    for (const [kind, now, then] of [["week", "上周小结", "那一周的小结"], ["month", "上月小结", `${Number(day.slice(5, 7))}月小结`], ["year", "去年小结", `${day.slice(0, 4)}年小结`]]) {
-      if (day === today && kind === "year" && day.slice(5, 7) !== "01") continue;
-      const sum = p.sums.get((day === today ? lastSpan : spanOf)(kind, day).key);
-      if (sum) box(day === today ? now : then).createEl("p", { text: sum });
+    if (p.smart()) {
+      // 今天看刚过去的，别的日子看它所在的。去年的小结在一月里一直显示，之后翻到去年的日子就能看到
+      for (const [kind, now, then] of [["week", "上周小结", "那一周的小结"], ["month", "上月小结", `${Number(day.slice(5, 7))}月小结`], ["year", "去年小结", `${day.slice(0, 4)}年小结`]]) {
+        if (day === today && kind === "year" && day.slice(5, 7) !== "01") continue;
+        const sum = p.sums.get((day === today ? lastSpan : spanOf)(kind, day).key);
+        if (sum) box(day === today ? now : then).createEl("p", { text: sum });
+      }
+      const ppl = p.count("people").slice(0, 10);
+      if (ppl.length) {
+        const w = box("常出现的人").createDiv("ll-ppl");
+        for (const [n, c] of ppl) this.picker(w.createEl("button", { text: `${n} ${c}`, cls: "ll-link" }), "people", n);
+      }
     }
-    const ppl = p.count("people").slice(0, 10);
-    if (ppl.length) {
-      const w = box("常出现的人").createDiv("ll-ppl");
-      for (const [n, c] of ppl) this.picker(w.createEl("button", { text: `${n} ${c}`, cls: "ll-link" }), "people", n);
-    }
+    this.contentEl.toggleClass("ll-noside", !el.childElementCount);
   }
 
   // 手账和杂志用错落两列，按每张卡片的实际高度排

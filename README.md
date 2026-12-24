@@ -19,7 +19,7 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 - **Three homepage styles:** journal, magazine and board, with dark mode and phone layouts. Includes a mood map of the year, the last seven days, "on this day", a calendar and search.
 - **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them.
 - **Summaries:** written automatically every Monday for the past week, on the 1st for the past month, and on January 1 for the past year. If Obsidian isn't open that day, the summary is written the next time you open it.
-- **Private entries:** clear the 智能填充 (smart fill) checkbox and the entry is never sent to the AI.
+- **Private entries:** clear the 智能填充 (smart fill) checkbox and the entry is never sent to the AI. To use no AI at all, turn 智能填充 off in the settings; the homepage then shows just your journal.
 - **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone. New entries are synced automatically.
 
 ## Get started
@@ -29,7 +29,7 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 
    **ModelScope only grants the daily credits when you sign in to [its website](https://modelscope.cn) that day**, and they expire after 24 hours. If the AI features stop working, sign in there first.
 3. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
-4. Open **Settings → Life Crumbs → 基本** and paste it into **魔搭 token**.
+4. Open **Settings → Life Crumbs → 智能填充** and paste it into **魔搭 token**.
 5. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
 
 You can also keep a journal without a token. Only the AI features are missing.
@@ -57,11 +57,11 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 | ModelScope, `www.modelscope.cn` | Looking for available image models | Nothing from your journal |
 | Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
 | Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |
-| Your own Git server | The sync button is turned on: at startup, about a minute after you stop writing, at the interval you choose, and when you select the button | The files Git tracks in your vault |
+| Your own Git server | **git 同步** is turned on: at startup, about a minute after you stop writing, at the interval you choose, and when you sync manually | The files Git tracks in your vault |
 
 - The ModelScope token and the Git token are kept in Obsidian's secret storage on each device. They are not written to your notes or synced.
 - You can instead put a `config.json` with `{"modelscopeToken": "..."}` in the plugin folder to share the token between devices. It is plain text, so only do this in a private repository.
-- Sync and clean-up read and write the `.git` folder in your vault. If you don't use them, the plugin only reads that folder to check for changes that haven't been synced.
+- Sync and clean-up read and write the `.git` folder in your vault. With **git 同步** turned off, the plugin doesn't sync, write to that folder or remind you. It only checks at startup whether the vault is a Git repository and which address it uses.
 - The plugin lists the Markdown files in your vault to find journal entries and notes.
 
 ## Recommended theme: Crumbs Journal

@@ -338,3 +338,11 @@ test("没魔粒和太忙分得开；配图没魔粒马上说，太忙先换模�
   j = job("image", { taskId: "t", prompt: "p" }); await assert.rejects(q.image(j, { images: [], text: "x" }), (e) => e.kind === "limited" && e.broke); assert.equal(j.taskId, undefined); assert.equal(j.fails, undefined);
   const d = { chat: [], image: [], records: { a: { state: "limited", until: 9e15 }, b: { state: "temp", until: 9e15 } } }; new ModelBook(d).unlimit(); assert.equal(d.records.a.until, 0); assert.equal(d.records.b.until, 9e15);
 });
+
+test("智能填充总开关：关掉后不排队、不调用；打开后原来没做完的接着做", async () => {
+  const set = { smart: true }; let calls = 0;
+  const q = new Queue({ jobs: [], pace: {}, settings: () => set, getEntry: async () => { calls++; return null; }, persist: () => {}, changed: () => {}, notify: () => {}, mergeNote: async () => { calls++; } });
+  q.add({ id: "a", kind: "analyze" }); set.smart = false; q.add({ id: "b", kind: "analyze" }); q.add({ id: "b", kind: "image" }); q.add({ id: "n", kind: "merge" });
+  assert.deepEqual(q.h.jobs.map((j) => j.id), ["a", "n"]); await q.tick(); assert.equal(calls, 0);
+  set.smart = true; await q.tick(); assert.equal(calls, 2);
+});

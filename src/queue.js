@@ -8,7 +8,9 @@ export class Queue {
   constructor(host, now = Date.now) { this.h = host; this.now = now; this.busy = { analyze: false, image: false, merge: false }; }
 
   find(id, kind) { return this.h.jobs.find((j) => j.id === id && j.kind === kind); }
+  on() { return this.h.settings?.().smart !== false; } // 智能填充的总开关
   add(job) {
+    if (!this.on() && job.kind !== "merge") return; // 合并资料的先排着，打开后再做
     this.remove(job.id, job.kind);
     this.h.jobs.push({ tries: 0, nextAt: 0, ...job });
   }
@@ -22,7 +24,7 @@ export class Queue {
   async tick() { await Promise.all([this.run("analyze"), this.run("image"), this.run("merge")]); }
 
   async run(kind) {
-    if (this.busy[kind]) return;
+    if (this.busy[kind] || !this.on()) return;
     const due = this.h.jobs.filter((j) => j.kind === kind && j.nextAt <= this.now());
     // 已提交的图先取完，再提交下一张
     const flying = kind === "image" && this.h.jobs.find((j) => j.kind === "image" && j.taskId);

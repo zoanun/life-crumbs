@@ -21,7 +21,7 @@ export function composer(parent, plugin, onSaved, scope) {
   const hint = row.createSpan("ll-hint"), save = row.createEl("button", { text: "记下", cls: "ll-btn ll-main" });
   let files = [];
   // 勾着“智能填充”就让 AI 补心情、标签和配图；去掉勾选，这一条就不发给 AI（存成私密）
-  const say = () => { hint.setText(!auto.checked ? "这条不会发给 AI" : plugin.token() ? "" : "在设置里填好魔搭 token，才会自动补心情"); };
+  const say = () => { const on = plugin.smart(); label.toggleClass("ll-off", !on); hint.setText(!on ? "" : !auto.checked ? "这条不会发给 AI" : plugin.token() ? "" : "在设置里填好魔搭 token，才会自动补心情"); };
   const draw = () => {
     thumbs.querySelectorAll("img").forEach((i) => URL.revokeObjectURL(i.src));
     thumbs.empty();
@@ -45,7 +45,7 @@ export function composer(parent, plugin, onSaved, scope) {
     if (!ta.value.trim() && !files.length) return rich.focus();
     save.disabled = true;
     try {
-      await plugin.addEntry({ text: ta.value, files, isPrivate: !auto.checked });
+      await plugin.addEntry({ text: ta.value, files, isPrivate: plugin.smart() && !auto.checked });
       ta.value = plugin.draft = ""; files = []; auto.checked = true; draw(); rich.sync(); table.draw(); say();
       onSaved?.();
     } catch (e) { console.error(e); new Notice(`没有存成功，内容还在输入框里：${e.message}`); } finally { save.disabled = false; }
@@ -55,5 +55,5 @@ export function composer(parent, plugin, onSaved, scope) {
   rich = richSwitch(plugin.app, ta, bar, { on: () => p.rich, save: (v) => { p.rich = v; plugin.persist(); }, changed: () => table.draw(), onSubmit: go, onFiles: take, parent: scope });
   table.draw();
   say();
-  return { focus: () => rich.focus(), say, sync: () => { if (!box.contains(box.ownerDocument.activeElement)) { ta.value = plugin.draft || ""; rich.sync(); table.draw(); } }, stop: () => { table.stop(); rich.stop(); } };
+  return { focus: () => rich.focus(), say, sync: () => { say(); if (!box.contains(box.ownerDocument.activeElement)) { ta.value = plugin.draft || ""; rich.sync(); table.draw(); } }, stop: () => { table.stop(); rich.stop(); } };
 }

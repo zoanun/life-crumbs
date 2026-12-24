@@ -4,9 +4,10 @@ import { badFolder } from "./folder.js";
 import { NOTE_DIR } from "./notes.js";
 import { CityModal } from "./city.js";
 import { parseRemote } from "./git.js";
+import { SKINS } from "./view.js";
 
 const TOKEN_URL = "https://modelscope.cn/my/myaccesstoken";
-const TABS = { base: "基本", look: "外观", ai: "AI 和资料", sync: "同步" };
+const TABS = { base: "基本", ai: "智能填充", look: "外观", sync: "同步" };
 
 export class SettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; this.tab = "base"; }
@@ -16,6 +17,7 @@ export class SettingTab extends PluginSettingTab {
     const bar = el.createDiv({ cls: "ll-tabs", attr: { role: "tablist" } });
     for (const [key, name] of Object.entries(TABS)) {
       const b = bar.createEl("button", { text: name, attr: { role: "tab", "aria-selected": String(key === this.tab) } });
+      if (key === "ai" && this.plugin.smart() && !this.plugin.token()) { b.addClass("ll-dot1"); b.setAttribute("aria-label", "智能填充，还没填魔搭 token"); }
       b.onclick = () => { this.tab = key; this.display(); this.containerEl.querySelector(".ll-tabs [aria-selected=true]")?.focus(); };
     }
     this[this.tab](el.createDiv({ attr: { role: "tabpanel" } }));
@@ -27,18 +29,8 @@ export class SettingTab extends PluginSettingTab {
     return new Setting(el).setName(name).setDesc(desc).addToggle((t) => t.setValue(s[key]).onChange((v) => { s[key] = v; this.save(); }));
   }
 
-  // 用之前要填的都在这里
   base(el) {
-    const p = this.plugin, s = p.settings, env = Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY;
-    this.secret(el, "魔搭 token", { get: () => p.token(), set: (v) => p.setToken(v), describe: (d) => {
-      const ok = !!p.token(), own = p.hasOwnToken();
-      d.createDiv({ text: ok ? "已填好" : "必填，填了 AI 才能用", cls: ok ? "ll-ok" : "ll-need" });
-      if (p.fileToken && !own) d.createDiv({ text: "正在用插件文件夹里 config.json 的 token。在这里改，只影响这台设备。" });
-      else if (env && !own) d.createDiv({ text: "正在用这台电脑的环境变量 MODELSCOPE_API_KEY。在这里改，会优先用这里的。" });
-      else d.createDiv({ text: "存在本机的密钥存储里，不写进笔记，也不会同步。每台设备各填一次。" });
-      if (!ok) { const x = d.createDiv({ text: "免费，用魔搭账号到 " }); x.createEl("a", { text: "modelscope.cn", href: TOKEN_URL }); x.appendText(" 的“访问令牌”页面复制。"); }
-      else { const x = d.createDiv({ text: "每天登录一次魔搭，才会发当天的免费魔粒：" }); p.creditLink(x, "去魔搭领魔粒"); }
-    } });
+    const p = this.plugin, s = p.settings;
     const city = new Setting(el).setName("常住城市").setDesc("选填，用来显示天气，只会发送这个地方的坐标。");
     city.addButton((b) => b.setButtonText(s.city || "选择城市").onClick(() => new CityModal(p, { place: s.city, done: async (c) => { b.setButtonText(c); await p.setCity(c); this.display(); } }).open()));
     if (s.city) city.addExtraButton((b) => b.setIcon("x").setTooltip("不显示天气").onClick(async () => { await p.setCity(""); this.display(); }));
@@ -63,13 +55,29 @@ export class SettingTab extends PluginSettingTab {
 
   look(el) {
     const s = this.plugin.settings;
-    new Setting(el).setName("首页风格").addDropdown((d) => d.addOptions({ journal: "手账", magazine: "杂志", board: "看板" }).setValue(s.skin).onChange((v) => { s.skin = v; this.save(); }));
+    const skin = new Setting(el).setName("首页风格"), seg = skin.controlEl.createDiv({ cls: "ll-seg ll-segs", attr: { role: "group", "aria-label": "首页风格" } });
+    for (const [k, name] of Object.entries(SKINS)) {
+      const b = seg.createEl("button", { text: name, attr: { "aria-pressed": String(k === s.skin) } });
+      b.onclick = () => { s.skin = k; for (const x of seg.children) x.setAttribute("aria-pressed", String(x === b)); this.plugin.dress(); this.save(); };
+    }
     new Setting(el).setName("图片大小").setDesc("图片平时显示多高（像素），点一下会放大。笔记里的图片是这个数的 1.6 倍。").addSlider((x) => x.setLimits(120, 400, 20).setValue(s.imgSize).setDynamicTooltip().onChange((v) => { s.imgSize = v; this.save(); }));
     this.toggle(el, "启动时打开首页", "", "openOnStart");
   }
 
   ai(el) {
     const p = this.plugin, s = p.settings;
+    new Setting(el).setName("智能填充").setDesc("记一句话，AI 帮你补上心情、标签、人物和配图，还会写小结、整理资料。关掉后什么都不发给 AI，首页也不再显示心情和标签；已有的不会删，打开就回来。").addToggle((t) => t.setValue(p.smart()).onChange(async (v) => { s.smart = v; await this.save(); if (v) p.queue.retryAll(); this.display(); }));
+    if (!p.smart()) return;
+    const env = Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY;
+    this.secret(el, "魔搭 token", { get: () => p.token(), set: (v) => p.setToken(v), describe: (d) => {
+      const ok = !!p.token(), own = p.hasOwnToken();
+      d.createDiv({ text: ok ? "已填好" : "必填，填了 AI 才能用", cls: ok ? "ll-ok" : "ll-need" });
+      if (p.fileToken && !own) d.createDiv({ text: "正在用插件文件夹里 config.json 的 token。在这里改，只影响这台设备。" });
+      else if (env && !own) d.createDiv({ text: "正在用这台电脑的环境变量 MODELSCOPE_API_KEY。在这里改，会优先用这里的。" });
+      else d.createDiv({ text: "存在本机的密钥存储里，不写进笔记，也不会同步。每台设备各填一次。" });
+      if (!ok) { const x = d.createDiv({ text: "免费，用魔搭账号到 " }); x.createEl("a", { text: "modelscope.cn", href: TOKEN_URL }); x.appendText(" 的“访问令牌”页面复制。"); }
+      else { const x = d.createDiv({ text: "每天登录一次魔搭，才会发当天的免费魔粒：" }); p.creditLink(x, "去魔搭领魔粒"); }
+    } });
     new Setting(el).setName("AI 模型").setDesc("查看正在用的模型，或重新查找。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
     new Setting(el).setName("配图").setHeading();
     this.toggle(el, "自动配图", "没放照片的记录，会在后台生成一张。修改原文并点确定后，会按新内容重画。两张之间至少隔一分钟，遇到限流会换模型或稍后再试。", "autoImage");
@@ -85,16 +93,16 @@ export class SettingTab extends PluginSettingTab {
   sync(el) {
     const p = this.plugin, s = p.settings;
     if (!p.hasRepo) new Setting(el).setName("这个笔记库还没有用 git").setDesc("下面的功能只给已经用 git 同步的笔记库用。用别的方式同步的话，不用管这一页。");
-    new Setting(el).setName("首页显示同步按钮").setDesc("点一下就在 Obsidian 里同步，不用打开别的应用。用 git 的笔记库，手机默认显示，电脑默认不显示；每台设备各设各的。电脑上如果也装了 Git 插件，只开一个就行。").addToggle((t) => t.setValue(p.showSync()).onChange(async (v) => { s.syncButton = v; await this.save(); this.display(); }));
-    if (p.showSync()) {
-      this.gitAccess(el);
-      this.toggle(el, "启动时同步一次", "打开 Obsidian 时自动同步。", "syncOnStart");
-      this.toggle(el, "记完自动上传", "停笔一分钟后自动传上去；AI 还在补心情和配图时，会等它补完。", "syncAfter");
-      new Setting(el).setName("定时同步").setDesc("每隔一段时间同步一次，拿到别的设备传来的新内容。没有新内容时不会弹提示。电脑上 Obsidian 开着就行，手机要在前台。").addToggle((t) => t.setValue(s.syncTimer).onChange(async (v) => { s.syncTimer = v; await this.save(); this.display(); }));
-      if (s.syncTimer) new Setting(el).setName("多久同步一次").addDropdown((d) => d.addOptions({ 5: "5 分钟", 10: "10 分钟", 15: "15 分钟", 30: "30 分钟", 60: "1 小时" }).setValue(String(s.syncEvery)).onChange((v) => { s.syncEvery = Number(v); this.save(); }));
-    }
+    new Setting(el).setName("git 同步").setDesc("用 git 在几台设备之间同步笔记，直接在 Obsidian 里完成。关掉后这里的功能都停，也不提醒。每台设备各设各的；电脑上如果也装了 Git 插件，只开一个就行。").addToggle((t) => t.setValue(p.gitOn()).onChange(async (v) => { s.gitSync = v; await this.save(); this.display(); }));
+    if (!p.gitOn()) return;
+    this.gitAccess(el);
+    new Setting(el).setName("现在同步").setDesc("手动同步一次。也可以用命令“同步笔记”。").addButton((b) => b.setButtonText("同步").onClick(() => p.syncNow()));
+    new Setting(el).setName("首页显示同步按钮").setDesc("藏起来也照常自动同步。").addToggle((t) => t.setValue(p.showSync()).onChange((v) => { s.syncButton = v; this.save(); }));
+    this.toggle(el, "启动时同步一次", "打开 Obsidian 时自动同步。", "syncOnStart");
+    this.toggle(el, "记完自动上传", "停笔一分钟后自动传上去；AI 还在补心情和配图时，会等它补完。", "syncAfter");
+    new Setting(el).setName("定时同步").setDesc("每隔一段时间同步一次，拿到别的设备传来的新内容。没有新内容时不会弹提示。电脑上 Obsidian 开着就行，手机要在前台。").addToggle((t) => t.setValue(s.syncTimer).onChange(async (v) => { s.syncTimer = v; await this.save(); this.display(); }));
+    if (s.syncTimer) new Setting(el).setName("多久同步一次").addDropdown((d) => d.addOptions({ 5: "5 分钟", 10: "10 分钟", 15: "15 分钟", 30: "30 分钟", 60: "1 小时" }).setValue(String(s.syncEvery)).onChange((v) => { s.syncEvery = Number(v); this.save(); }));
     this.toggle(el, "没同步时提醒", "日志或资料有改动，超过 15 分钟还没同步，就弹出提醒。打开了“记完自动上传”的话，只有真的没传上去才提醒。", "syncAlert");
-    if (!p.showSync()) return;
     new Setting(el).setName("清理空间").setHeading();
     this.toggle(el, "自动整理 .git", "同步后检查，小文件攒多了就自动合并，笔记和图片不受影响。关掉的话只提醒，由你点。", "autoTidy");
     new Setting(el).setName("整理 .git").setDesc("不想等自动整理，可以现在就做。").addButton((b) => b.setButtonText("现在整理").onClick(() => p.tidyGit()));
@@ -109,7 +117,7 @@ export class SettingTab extends PluginSettingTab {
       const say = (text, cls) => { a.descEl.empty(); a.descEl.createDiv({ text, cls }); a.descEl.createDiv({ text: "笔记库同步到哪个仓库，GitHub、Gitee、GitLab 或自己搭的都行。清空就是断开，不再同步；笔记和历史都还在，重新填上就能接着用。" }); };
       if (w) say(w.kind ? `已填好，${{ github: "GitHub", gitee: "Gitee", gitlab: "GitLab" }[w.kind]}` : "已填好", "ll-ok");
       else if (!p.hasRepo) say("这个笔记库还没有用 git，要先在电脑上建好仓库", "ll-need");
-      else say(p.remote ? "现在不是 https:// 开头的地址，同步按钮用不了" : "用同步按钮的话必填", "ll-need");
+      else say(p.remote ? "现在不是 https:// 开头的地址，同步不了" : "必填，填了才能同步", "ll-need");
       const shown = w?.url || p.remote || "";
       let input;
       a.addText((t) => {
@@ -139,7 +147,7 @@ export class SettingTab extends PluginSettingTab {
     const p = this.plugin;
     this.secret(el, "git 令牌", { get: () => p.gitToken(), set: (v) => p.setGitToken(v), describe: (d) => {
       const ok = p.hasGitToken();
-      d.createDiv({ text: ok ? "已填好" : "用同步按钮的话必填", cls: ok ? "ll-ok" : "ll-need" });
+      d.createDiv({ text: ok ? "已填好" : "必填，填了才能同步", cls: ok ? "ll-ok" : "ll-need" });
       if (!ok) {
         const how = { github: ["GitHub", "https://github.com/settings/tokens", "，勾上 repo"], gitee: ["Gitee", "https://gitee.com/profile/personal_access_tokens", "，要能读写仓库"], gitlab: ["GitLab", `${w?.origin}/-/user_settings/personal_access_tokens`, "，勾上 write_repository"] }[w?.kind];
         const x = d.createDiv({ text: how ? "在 " : "在仓库所在网站的设置里新建访问令牌，要能读写仓库。" }); // 自己搭的不写出网址，免得截图时带出去

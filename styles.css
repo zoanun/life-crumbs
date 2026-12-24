@@ -305,9 +305,22 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 .ll-tabs.ll-tabs button[aria-selected=true]{color:var(--text-normal);border-bottom-color:var(--interactive-accent);font-weight:600}
 .ll-need{color:var(--text-error);font-weight:600}.ll-ok{color:var(--text-success)}
 .ll-secret input{width:260px}.is-phone .ll-secret .setting-item-control{display:flex;flex-direction:row;align-items:center;gap:8px}.is-phone .ll-secret input{flex:1;width:auto;min-width:0}
-/* 提示框里的按钮：跟着提示框的字色，深浅底都看得清 */
-.notice .ll-nlink.ll-nlink{display:inline-block;margin-top:10px;padding:7px 16px;border:1px solid currentColor;border-radius:18px;color:inherit;text-decoration:none;font-weight:600}
+/* 提示框里的“登录”：金色大字，下划线有光流过。这个提示框固定用深底，免得金色看不清 */
+.notice.ll-low.ll-low{background:#2f2a26;color:#fffaf0}
+.notice .ll-nline{line-height:1.9}
+.notice .ll-nlink.ll-nlink{display:inline-block;margin:0 5px;padding:2px 2px 3px;color:#ffd45c;font-size:1.25em;font-weight:700;letter-spacing:.08em;text-decoration:none;background:linear-gradient(90deg,#f2a83b,#fff3b8,#f2a83b) 0 100%/200% 3px repeat-x;animation:ll-glow 1.6s linear infinite}
+@keyframes ll-glow{from{background-position:200% 100%}to{background-position:0 100%}}
+@media (prefers-reduced-motion:reduce){.notice .ll-nlink.ll-nlink{animation:none}}
 .ll-secret.ll-secret .setting-item-description a{color:var(--text-accent);text-decoration:underline;font-weight:600}
 /* 手机顶栏只留搜索、资料、同步，排成一行；风格在设置里选 */
 .is-phone .lifelog.lifelog.lifelog .ll-bar .ll-seg{display:none}
 .is-phone .lifelog.lifelog.lifelog .ll-bar{flex-wrap:nowrap}.is-phone .lifelog.lifelog.lifelog .ll-find{order:0;flex:1 1 0}.is-phone .lifelog.lifelog.lifelog .ll-sync{order:0}
+.ll-comp.ll-comp label.ll-off{display:none}
+.ll-tabs.ll-tabs .ll-dot1::after{content:"";display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:var(--text-error);vertical-align:super}
+/* 右栏没有内容时，日志占满整行 */
+.lifelog.lifelog.ll-noside .ll-grid{grid-template-columns:minmax(0,1fr)}.lifelog.lifelog.ll-noside .ll-side{display:none}
+/* 设置里的首页风格：和首页顶栏一样的三段按钮 */
+.ll-segs{display:flex;border:1px solid var(--background-modifier-border);border-radius:8px;overflow:hidden}
+.ll-segs.ll-segs.ll-segs button{flex:1 1 0;width:auto;min-width:max-content;height:auto;min-height:32px;margin:0;padding:4px 16px;border:0;border-radius:0;box-shadow:none;background:transparent;color:var(--text-normal);font-size:var(--font-ui-small)}
+.ll-segs.ll-segs button[aria-pressed=true]{background:var(--interactive-accent);color:var(--text-on-accent)}
+.is-phone .ll-segs{width:100%}.is-phone .ll-segs.ll-segs.ll-segs button{width:0;min-height:42px}

@@ -1,12 +1,16 @@
 import { setIcon } from "obsidian";
 
 // 屏幕下方的进度小框：同一个框里换文字，成功后自己消失，失败停久一点，点一下就关
-export function toast() {
+export function toast(main) {
   let el = null, timer;
+  // 放在正在用的窗口里；那个窗口已经关了，就放回主窗口
+  const here = () => (activeDocument.defaultView && !activeDocument.defaultView.closed ? activeDocument : main);
   const hide = () => { window.clearTimeout(timer); el?.remove(); el = null; };
   const show = (kind, text, icon, ms, buttons = []) => {
     window.clearTimeout(timer);
-    if (!el) el = activeDocument.body.createDiv({ cls: "ll-toast", attr: { role: "status", "aria-live": "polite" } });
+    const doc = here();
+    if (el && (!el.isConnected || el.ownerDocument !== doc)) { el.remove(); el = null; }
+    if (!el) el = doc.body.createDiv({ cls: "ll-toast", attr: { role: "status", "aria-live": "polite" } });
     el.onclick = kind === "ask" ? null : hide;
     el.dataset.kind = kind;
     el.empty();

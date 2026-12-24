@@ -19,7 +19,7 @@ import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
 import { SettingTab } from "./settings.js";
 
-const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
+const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncAlert: true, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
 const DAY_MS = 86400e3;
 export const CREDITS = "https://modelscope.cn/magicube/usage"; // 魔搭“我的魔粒”，没登录会先让登录
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
@@ -30,6 +30,8 @@ export default class LifeLog extends Plugin {
     const mine = await this.loadData(), d = mine || (await this.oldData()) || {};
     this.data = { jobs: [], imageDays: {}, models: {}, hashes: {}, pace: {}, past: {}, undo: {}, ...d, settings: { ...DEFAULTS, ...d.settings } };
     this.settings = this.data.settings;
+    // 以前只有“显示同步按钮”一个开关，按钮和功能是一回事；现在分成两个，原来的状态带过来
+    if (this.settings.gitSync === undefined && this.settings.syncButton !== undefined) { this.settings.gitSync = this.settings.syncButton; delete this.settings.syncButton; }
     if (!mine && Object.keys(d).length) await this.persist();
     this.days = new Map(); // 日期 → { path, entries, meta }
     this.sums = new Map(); // 周一日期、月份或年份 → 小结
@@ -46,7 +48,7 @@ export default class LifeLog extends Plugin {
       settings: () => this.settings, tags: () => this.knownTags(), titles: () => this.noteTitles(), toNote: (j, n, text) => this.toNote(j, n, text), mergeNote: (j) => this.mergeNote(j), addPeople: (j, r, text) => this.addPeople(j, r, text),
       getEntry: (j) => this.readEntry(j), applyAnalysis: (j, r, text) => this.applyAnalysis(j, r, text),
       saveImage: (j, url) => this.saveImage(j, url), persist: () => this.persist(), changed: () => this.refresh(),
-      notify: (m) => this.tell(m), limited: (e, kind) => this.tellLimited(e, kind),
+      notify: (m) => this.tell(m), limited: (e) => this.tellLimited(e),
     });
 
     this.hasRepo = await this.app.vault.adapter.exists(".git/HEAD").catch(() => false);
@@ -57,7 +59,7 @@ export default class LifeLog extends Plugin {
     this.addCommand({ id: "home", name: "打开首页", callback: () => this.openHome() });
     this.addCommand({ id: "capture", name: "记一条", callback: () => new CaptureModal(this).open() });
     this.addCommand({ id: "search", name: "搜索日志", callback: async () => { await this.openHome(); this.app.workspace.getLeavesOfType(VIEW)[0]?.view.find?.focus(); } });
-    this.addCommand({ id: "sync", name: "同步笔记", callback: () => this.syncNow() });
+    this.addCommand({ id: "sync", name: "同步笔记", checkCallback: (look) => { if (!this.gitOn()) return false; if (!look) this.syncNow(); return true; } });
     this.blocks = new Set();
     this.registerMarkdownCodeBlockProcessor("life-log", (_src, el, ctx) => {
       const child = new MarkdownRenderChild(el), draw = () => this.drawRelated(el, ctx.sourcePath);
@@ -108,20 +110,21 @@ export default class LifeLog extends Plugin {
       this.register(() => window.clearTimeout(t));
       if (this.settings.openOnStart) await this.openHome();
       // 打开时先同步一次。没填过令牌就不打扰
-      if (this.showSync() && this.settings.syncOnStart && this.hasGitToken()) this.syncNow(true);
+      if (this.gitOn() && this.settings.syncOnStart && this.hasGitToken()) this.syncNow(true);
     });
   }
 
   onunload() { this.toast?.remove(); }
+  box() { return (this.toast ||= toast(this.app.workspace.containerEl.ownerDocument)); }
   beat() {
     this.queue.tick();
     this.weather().catch(() => {});
     // 同步下来新的 config.json 后，一分钟内生效
     if (Date.now() > (this.configNext || 0)) { this.configNext = Date.now() + 60e3; this.readConfig(); }
     // 手机切到后台会被系统暂停，不在那时同步；电脑上被别的窗口挡住也算“看不见”，照样要同步
-    if (this.showSync() && this.hasGitToken() && navigator.onLine && !(Platform.isMobile && activeDocument.hidden)) {
+    if (this.gitOn() && this.hasGitToken() && navigator.onLine && !(Platform.isMobile && activeDocument.hidden)) {
       const { syncAfter, syncTimer, syncEvery } = this.settings;
-      if (syncAfter && this.auto.due({ jobs: this.queue.h.jobs.length })) this.syncNow(true);
+      if (syncAfter && this.auto.due({ jobs: this.pending() })) this.syncNow(true);
       else if (syncTimer && this.auto.look({ minutes: syncEvery, wait: syncAfter })) this.syncNow(true, true);
     }
     const d = dayOf(new Date());
@@ -153,7 +156,11 @@ export default class LifeLog extends Plugin {
     if (v) this.queue.retryAll();
     await this.persist(); this.refresh();
   }
+  // 智能填充的总开关。关掉以后拿不到 token，任何内容都发不出去
+  smart() { return this.settings.smart !== false; }
+  pending() { return this.smart() ? this.queue.h.jobs.length : 0; }
   token() {
+    if (!this.smart()) return "";
     const s = this.settings.secret && this.app.secretStorage?.getSecret(this.settings.secret);
     if (s) return s.trim();
     if (this.fileToken) return this.fileToken;
@@ -170,15 +177,16 @@ export default class LifeLog extends Plugin {
     this.wentOut = false;
     this.book.unlimit(); this.queue.retryAll(); this.refresh();
   }
-  tellLimited(e, kind) {
+  tellLimited(e) {
     const d = dayOf(new Date());
     this.data.limitError = e?.message || ""; // 只留在本机，以后好把“没魔粒”和“太忙”分得更准
     if (this.data.limitDay === d) return; // 一天只说一次
     this.data.limitDay = d; this.persist();
-    const f = createFragment(), what = kind === "image" ? "图先不画了" : "心情和标签先不补了";
-    f.createDiv({ text: `${e?.broke ? "没有魔粒了" : "魔搭暂时用不了，可能是没有魔粒了"}，${what}。每天登录一次魔搭就会发，领完会自动接着做。` });
-    this.creditLink(f.createDiv(), "去魔搭领魔粒").addClass("ll-nlink");
-    new Notice(f, 12000);
+    const f = createFragment(), x = f.createDiv({ text: e?.broke ? "魔粒已耗光，请" : "魔粒可能已耗光，请", cls: "ll-nline" });
+    this.creditLink(x, "登录").addClass("ll-nlink");
+    x.appendText("领取今日免费魔粒");
+    new Notice(f, 5000);
+    x.closest(".notice")?.addClass("ll-low");
   }
   tell(m) {
     if (this.told === m && Date.now() - this.toldAt < 30 * 60e3) return;
@@ -187,7 +195,7 @@ export default class LifeLog extends Plugin {
   }
   // 日志、资料有改动迟迟没同步，就弹出来，点一下才消失；同一情况半小时内只提醒一次
   async checkSync() {
-    if (!this.settings.syncAlert) return null;
+    if (!this.gitOn() || !this.settings.syncAlert) return null;
     const repo = await readRepo(this.app.vault.adapter), now = Date.now();
     if (!repo) return null;
     const mine = [`${normalizePath(this.settings.folder)}/`, `${NOTE_DIR}/`];
@@ -203,11 +211,13 @@ export default class LifeLog extends Plugin {
     this.syncNote?.hide();
     const t = new Date(s.lastAt), when = `${dayOf(t) === dayOf(new Date()) ? "今天" : dayOf(t)} ${timeOf(t)}`;
     const what = s.count ? `还有 ${s.count} 个文件没同步` : "还有改动没传到服务器";
-    this.syncNote = new Notice(`${error ? "同步没有成功：" + error + "\n" : ""}${what}，上次同步是${when}。\n${this.canAuto() ? "过一会儿会自动再试，也可以点首页上方的同步按钮。" : this.showSync() ? "请点首页上方的同步按钮。" : "请用平时的同步方式同步一次。"}`, 0);
+    this.syncNote = new Notice(`${error ? "同步没有成功：" + error + "\n" : ""}${what}，上次同步是${when}。\n${this.canAuto() ? "过一会儿会自动再试。" : this.showSync() ? "请点首页上方的同步按钮。" : "请到设置的“同步”里点“现在同步”。"}`, 0);
     return s;
   }
-  // 笔记库用了 git 时，手机上默认显示同步按钮；电脑上一般有 Git 插件，默认不显示。这个设置每台设备各存各的
-  showSync() { return this.settings.syncButton ?? (Platform.isMobile && this.hasRepo); }
+  // 用不用 git 的总开关。笔记库用了 git 时，手机默认打开；电脑上一般有 Git 插件，默认关闭。每台设备各存各的
+  gitOn() { return this.settings.gitSync ?? (Platform.isMobile && this.hasRepo); }
+  // 按钮只管显不显示，藏起来也照常自动同步
+  showSync() { return this.gitOn() && this.settings.syncButton !== false; }
   gitToken() { return this.app.secretStorage?.getSecret(GIT_KEY) || ""; }
   setGitToken(v) { this.app.secretStorage.setSecret(GIT_KEY, v); }
   async setRemote(v) { await setRemote(this.app.vault.adapter, v); this.remote = v; }
@@ -221,21 +231,21 @@ export default class LifeLog extends Plugin {
     } }).open();
   }
   // 在 Obsidian 里直接同步，屏幕下方显示进度
-  // 记完自动同步：要有同步按钮、填了令牌、没关掉开关
-  canAuto() { return this.showSync() && this.settings.syncAfter && this.hasGitToken(); }
+  // 记完自动上传：git 同步开着、填了令牌、没关掉开关
+  canAuto() { return this.gitOn() && this.settings.syncAfter && this.hasGitToken(); }
   // quiet：定时查看，没有新内容就什么都不显示
   async syncNow(auto, quiet) {
-    if (this.syncing) return;
+    if (this.syncing || !this.gitOn()) return;
     const token = this.app.secretStorage?.getSecret(GIT_KEY);
     if (!token) return this.askGitToken();
     this.syncing = true; this.refresh();
-    const t = (this.toast ||= toast());
+    const t = this.box();
     let ok = false;
     const began = Date.now();
     this.auto.begin();
     try {
       const r = await syncRepo({ adapter: this.app.vault.adapter, request: requestUrl, token, win: Platform.isWin, folder: normalizePath(this.settings.folder), lock: (f) => this.serial(f), say: (x) => quiet || t.busy(x), message: Platform.isMobile ? "手机同步" : "电脑同步" });
-      const what = [r.sent && `传上去 ${r.sent} 个文件`, r.got && `拉下来 ${r.got} 个文件`].filter(Boolean).join("，"), left = this.queue.h.jobs.length;
+      const what = [r.sent && `传上去 ${r.sent} 个文件`, r.got && `拉下来 ${r.got} 个文件`].filter(Boolean).join("，"), left = this.pending();
       if (!quiet || what) t.done(`同步完成${what ? "，" + what : "，没有新内容"}${left ? (this.canAuto() ? "。还有内容在等 AI 处理，好了会自动再传" : "。还有内容在等 AI 处理，好了再同步一次") : ""}`);
       ok = true;
       this.auto.done(r.files); this.data.syncedAt = began; this.persist();
@@ -255,14 +265,14 @@ export default class LifeLog extends Plugin {
     const c = await gitClutter(this.app.vault.adapter);
     if (!c?.need || this.syncing) return;
     if (this.settings.autoTidy) return this.tidyGit(true);
-    (this.toast ||= toast()).ask(`.git 里攒了 ${c.count} 个小文件，整理一下，同步会快一些。现有的笔记和图片都不会删${this.keepMonths() ? `，只清掉手机上 ${this.keepMonths()} 个月以前的旧版本` : ""}。`, [["以后再说", () => { this.data.tidyNext = Date.now() + 3 * DAY_MS; this.persist(); }], ["整理", () => this.tidyGit()]]);
+    this.box().ask(`.git 里攒了 ${c.count} 个小文件，整理一下，同步会快一些。现有的笔记和图片都不会删${this.keepMonths() ? `，只清掉手机上 ${this.keepMonths()} 个月以前的旧版本` : ""}。`, [["以后再说", () => { this.data.tidyNext = Date.now() + 3 * DAY_MS; this.persist(); }], ["整理", () => this.tidyGit()]]);
   }
   // 只有手机会清旧历史，电脑和服务器一直留着全部
   keepMonths() { return Platform.isMobile ? Number(this.settings.keepMonths) || 0 : 0; }
   async tidyGit(auto) {
     if (this.syncing) { new Notice("正在同步，稍等再整理"); return; }
     this.syncing = true; this.refresh();
-    const t = (this.toast ||= toast());
+    const t = this.box();
     try {
       t.busy("正在检查");
       const r = await tidyRepo({ adapter: this.app.vault.adapter, months: this.keepMonths(), say: (x) => t.busy(x) });
@@ -445,7 +455,7 @@ export default class LifeLog extends Plugin {
       this.weather().catch(() => {});
       return { id, path: file.path, day };
     });
-    if (isPrivate && declared(text)) await this.fileSecret(job, tidy(text));
+    if ((isPrivate || !this.smart()) && declared(text)) await this.fileSecret(job, tidy(text));
     return job.id;
   }
   // 附件原样保存，保留原来的文件名
