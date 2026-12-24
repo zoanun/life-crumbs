@@ -23,14 +23,12 @@
 ## 开始使用
 
 1. 安装并启用插件。需要 Obsidian 1.11.4 或更新的版本。
-2. 注册[魔搭](https://modelscope.cn)账号，按魔搭的要求绑定阿里云账号并完成实名认证。
+2. **[点这里注册魔搭账号](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun)**，再按魔搭的要求绑定阿里云账号并完成实名认证。这是我的邀请链接，你注册后我可能会得到魔搭的奖励；直接去[官网](https://modelscope.cn)注册也一样能用。
 3. 到魔搭的[访问令牌](https://modelscope.cn/my/myaccesstoken)页面复制令牌。
 4. 打开 设置 → Life Crumbs →“基本”，粘贴到“魔搭 token”里。
 5. 点左侧的本子图标打开首页，写下第一条。
 
 不填 token 也能记日志，只是没有 AI 的部分。
-
-还没有魔搭账号的话，可以用作者的邀请链接注册：[邀请注册](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun)。**这是推荐链接，作者可能因此得到魔搭的奖励**；不想用的话，直接去[官网](https://modelscope.cn)注册，插件的功能完全一样。
 
 ### 免费额度够写多少
 
