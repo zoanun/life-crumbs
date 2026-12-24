@@ -25,7 +25,7 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 ## Get started
 
 1. Install and enable the plugin. It needs Obsidian 1.11.4 or later.
-2. **[Sign up for ModelScope here](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun)**, then link an Alibaba Cloud account and complete identity verification, as ModelScope requires. This is my invitation link, and I may receive a reward from ModelScope if you use it. Signing up on the [ModelScope website](https://modelscope.cn) works just as well.
+2. Use the [invitation link](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun) to sign up for ModelScope. It is the author's invitation link, and the author receives a reward from ModelScope when you sign up. If you'd rather not use it, sign up on the [ModelScope website](https://modelscope.cn) instead. Then link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
 3. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
 4. Open **Settings → Life Crumbs → 基本** and paste it into **魔搭 token**.
 5. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
