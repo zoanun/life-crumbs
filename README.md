@@ -25,7 +25,9 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 ## Get started
 
 1. Install and enable the plugin. It needs Obsidian 1.11.4 or later.
-2. Use the [invitation link](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun) to sign up for ModelScope. This is the author's invitation link. Under ModelScope's policy as of December 24, 2026, you get a bonus of 50 credits (魔粒), and the author gets 20. If you'd rather not use it, sign up on the [ModelScope website](https://modelscope.cn) instead. Then link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
+2. Use the [invitation link](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun) to sign up for ModelScope. This is the author's invitation link. Under ModelScope's policy as of December 24, 2026, you get a bonus of 50 credits (魔粒), and the author gets 20. If you'd rather not use it, sign up on the [ModelScope website](https://modelscope.cn) instead. Then verify your email address, link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
+
+   **ModelScope only grants the daily credits when you sign in to [its website](https://modelscope.cn) that day**, and they expire after 24 hours. If the AI features stop working, sign in there first.
 3. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
 4. Open **Settings → Life Crumbs → 基本** and paste it into **魔搭 token**.
 5. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
@@ -34,7 +36,7 @@ You can also keep a journal without a token. Only the AI features are missing.
 
 ### How far the free quota goes
 
-The author uses ModelScope's free daily quota of 250 credits (200 for signing in, 50 for linking Alibaba Cloud). Estimates based on the author's own use:
+The author uses ModelScope's free daily quota of 250 credits (200 for signing in each day, plus 50 once Alibaba Cloud is linked). You have to sign in to the ModelScope website that day to get them, and they expire after 24 hours. See [the credit rules](https://modelscope.cn/docs/magicube/intro). Estimates based on the author's own use:
 
 | Entries | Credits per entry | Entries per day |
 |---|---|---|
