@@ -11,6 +11,11 @@ export function composer(parent, plugin, onSaved, scope) {
   const prev = box.createDiv(), thumbs = box.createDiv("ll-thumbs"), row = box.createDiv("ll-row");
   const add = row.createEl("button", { cls: "ll-btn ll-up", attr: { "aria-label": "上传图片或文件" } });
   setIcon(add, "file-up");
+  // 排版按钮平时收着，要用时点开；记住上次的选择
+  const fmt = row.createEl("button", { cls: "ll-btn ll-up", attr: { "aria-label": "排版" } });
+  setIcon(fmt, "baseline");
+  const fold = () => { const on = !!plugin.settings.tools; bar.toggleClass("ll-shut", !on); fmt.setAttribute("aria-expanded", String(on)); };
+  fmt.onclick = () => { plugin.settings.tools = !plugin.settings.tools; fold(); plugin.persist(); };
   const input = box.createEl("input", { type: "file", attr: { multiple: "", hidden: "" } });
   let rich = null;
   toolbar(bar, ta, () => rich);
@@ -21,7 +26,7 @@ export function composer(parent, plugin, onSaved, scope) {
   const hint = row.createSpan("ll-hint"), save = row.createEl("button", { text: "记下", cls: "ll-btn ll-main" });
   let files = [];
   // 勾着“智能填充”就让 AI 补心情、标签和配图；去掉勾选，这一条就不发给 AI（存成私密）
-  const say = () => { const on = plugin.smart(); label.toggleClass("ll-off", !on); hint.setText(!on ? "" : !auto.checked ? "这条不会发给 AI" : plugin.token() ? "" : "在设置里填好魔搭 token，才会自动补心情"); };
+  const say = () => { const on = plugin.smart(); label.toggleClass("ll-off", !on); hint.empty(); if (on && !auto.checked) hint.setText("这条只记原文"); else if (on && !plugin.token()) { hint.setText("想自动补上心情和配图？"); const b = hint.createEl("button", { text: "去开启", cls: "ll-link", attr: { type: "button" } }); b.onclick = (ev) => { ev.preventDefault(); plugin.openSettings("ai"); }; } };
   const draw = () => {
     thumbs.querySelectorAll("img").forEach((i) => URL.revokeObjectURL(i.src));
     thumbs.empty();
@@ -54,6 +59,7 @@ export function composer(parent, plugin, onSaved, scope) {
   const p = plugin.settings;
   rich = richSwitch(plugin.app, ta, bar, { on: () => p.rich, save: (v) => { p.rich = v; plugin.persist(); }, changed: () => table.draw(), onSubmit: go, onFiles: take, parent: scope });
   table.draw();
+  fold();
   say();
   return { focus: () => rich.focus(), say, sync: () => { say(); if (!box.contains(box.ownerDocument.activeElement)) { ta.value = plugin.draft || ""; rich.sync(); table.draw(); } }, stop: () => { table.stop(); rich.stop(); } };
 }

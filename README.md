@@ -2,9 +2,9 @@
 
 [中文说明](README.zh-CN.md)
 
-Jot down small moments of your day. AI adds moods, tags, people and pictures, and everything comes together on a homepage. All of it is stored as plain Markdown files in your vault, so your journal stays readable without the plugin.
+Jot down small moments of your day. Smart fill adds moods, tags, people and pictures, and everything comes together on a homepage. All of it is stored as plain Markdown files in your vault, so your journal stays readable without the plugin.
 
-> **Before you install:** the interface, the AI prompts and the city list are in **Chinese only**. The AI features need a free [ModelScope](https://modelscope.cn) account, which requires linking a verified Alibaba Cloud account.
+> **Before you install:** the interface, the AI prompts and the city list are in **Chinese only**. Smart fill is optional and needs a free [ModelScope](https://modelscope.cn) account, which requires linking a verified Alibaba Cloud account.
 
 ![The homepage in the journal style](docs/journal.jpg)
 
@@ -15,24 +15,29 @@ Jot down small moments of your day. AI adds moods, tags, people and pictures, an
 ## Features
 
 - **Quick capture:** write a sentence, add a few photos and save. Each day is one file, `日志/<year>/<date>.md`.
-- **Automatic details:** AI works out the mood, tags and people. Entries without a photo can get a watercolor illustration. Your own text is never changed.
+- **Smart fill (智能填充):** the mood, tags and people are filled in for you. Entries without a photo can get a watercolor illustration. Your own text is never changed.
 - **Three homepage styles:** journal, magazine and board, with dark mode and phone layouts. Includes a mood map of the year, the last seven days, "on this day", a calendar and search.
 - **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them.
 - **Summaries:** written automatically every Monday for the past week, on the 1st for the past month, and on January 1 for the past year. If Obsidian isn't open that day, the summary is written the next time you open it.
-- **Private entries:** clear the 智能填充 (smart fill) checkbox and the entry is never sent to the AI. To use no AI at all, turn 智能填充 off in the settings; the homepage then shows just your journal.
+- **Fill in only what you want:** clear the 智能填充 checkbox to keep an entry exactly as you wrote it. You can fill it in later. You can also turn it off completely in the settings; the homepage then shows just your journal.
 - **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone. New entries are synced automatically.
 
 ## Get started
 
 1. Install and enable the plugin. It needs Obsidian 1.11.4 or later.
-2. Use the [invitation link](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun) to sign up for ModelScope. This is the author's invitation link. Under ModelScope's policy as of December 24, 2026, you get a bonus of 50 credits (魔粒), and the author gets 20. If you'd rather not use it, sign up on the [ModelScope website](https://modelscope.cn) instead. Then verify your email address, link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
+2. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
 
-   **ModelScope only grants the daily credits when you sign in to [its website](https://modelscope.cn) that day**, and they expire after 24 hours. If the AI features stop working, sign in there first.
-3. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
-4. Open **Settings → Life Crumbs → 智能填充** and paste it into **魔搭 token**.
-5. Select the notebook icon in the ribbon to open the homepage, then write your first entry.
+That's all you need. No account is required.
 
-You can also keep a journal without a token. Only the AI features are missing.
+### Turn on smart fill (optional)
+
+To have moods, tags and pictures filled in for you, set up smart fill (智能填充). It uses ModelScope's free service:
+
+1. Use the [invitation link](https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun) to sign up for ModelScope. This is the author's invitation link. Under ModelScope's policy as of December 24, 2026, you get a bonus of 50 credits (魔粒), and the author gets 20. If you'd rather not use it, sign up on the [ModelScope website](https://modelscope.cn) instead. Then verify your email address, link an Alibaba Cloud account and complete identity verification, as ModelScope requires.
+2. Copy your token from the [access token](https://modelscope.cn/my/myaccesstoken) page.
+3. Open **Settings → Life Crumbs → 智能填充** and paste it into **魔搭 token**.
+
+**ModelScope only grants the daily credits when you sign in to [its website](https://modelscope.cn) that day**, and they expire after 24 hours. If smart fill stops working, sign in there first.
 
 ### How far the free quota goes
 
@@ -53,7 +58,7 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 
 | Service | When | What is sent |
 |---|---|---|
-| ModelScope, `api-inference.modelscope.cn` | A token is set and the entry has 智能填充 checked | The text of the entry, your existing tags, and the names and aliases of your notes. When an entry is merged into a note, the current text of that note. For summaries, the non-private entries of that period. Photos are never sent. |
+| ModelScope, `api-inference.modelscope.cn` | A token is set and the entry has 智能填充 checked | The text of the entry, your existing tags, and the names and aliases of your notes. When an entry is merged into a note, the current text of that note. For summaries, the entries of that period that had 智能填充 checked. Photos are never sent. |
 | ModelScope, `www.modelscope.cn` | Looking for available image models | Nothing from your journal |
 | Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
 | Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |

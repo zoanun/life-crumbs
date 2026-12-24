@@ -202,8 +202,8 @@ export class HomeView extends ItemView {
     const h = el.createDiv("ll-filter");
     h.createEl("button", { text: "返回日志", cls: "ll-link" }).onclick = () => { this.shelf = false; this.refresh(); };
     for (const [k, list] of groups) {
+      if (!list.length) continue;
       el.createEl("h2", { text: k, cls: "ll-sec" });
-      if (!list.length) { el.createEl("p", { text: "还没有", cls: "ll-empty ll-shelf-none" }); continue; }
       const g = el.createDiv("ll-books");
       for (const { path, l } of list.sort((a, b) => a.path.localeCompare(b.path, "zh"))) {
         const b = g.createEl("button", { cls: "ll-e ll-book" }), n = this.plugin.related(path).length;
@@ -213,6 +213,7 @@ export class HomeView extends ItemView {
         b.onclick = () => this.plugin.openNote(path);
       }
     }
+    if (!el.querySelector(".ll-books")) el.createEl("p", { text: "介绍某个人、某件东西的内容，会收在这里。", cls: "ll-empty" });
   }
   // 跳到某天的某一条，并闪一下
   showEntry(day, id) {
@@ -318,7 +319,6 @@ export class HomeView extends ItemView {
       if (wait && job.error) b.title = job.error;
       b.onclick = () => new MoodModal(this.app, ms, (v) => p.setMood(rec, e, v)).open();
     } else if (e.mood) top.createSpan({ text: e.mood });
-    if (e.private) top.createSpan({ text: "私密", cls: "ll-sub" });
     if (e.id) {
       const b = top.createEl("button", { cls: "ll-more", attr: { "aria-label": "更多" } });
       setIcon(b, "more-horizontal");
@@ -356,8 +356,8 @@ export class HomeView extends ItemView {
     }
     if (e.text) add("存到资料", "folder-input", () => new NoteModal(this.app, e.people[0] || "", (n) => p.toNote({ id: e.id, path: rec.path, day: rec.day }, n, undefined, true)).open());
     if (hasAI) add("去掉配图", "image-off", () => p.dropImage(rec, e));
-    // 记下后几秒内容就发给 AI 了，事后再设私密没有意义，所以只留“取消”
-    if (e.private) add("取消私密", "unlock", () => p.setPrivate(rec, e, false));
+    // 当时没勾智能填充的，以后想补就点这个
+    if (e.private && p.smart()) add("智能填充", "wand-2", () => p.setPrivate(rec, e, false));
     m.addSeparator();
     add("打开当天文件", "file-text", () => this.app.workspace.openLinkText(rec.path, "", "tab"));
     add("删除", "trash-2", () => new ConfirmModal(this.app, "删除这条记录？", "它的照片、附件和配图会一起移到回收站。", "删除", () => p.removeEntry(rec, e)).open());
@@ -369,7 +369,8 @@ export class HomeView extends ItemView {
     el.empty();
     const box = (title, cls = "") => { const w = el.createDiv(`ll-w ${cls}`); w.createEl("h2", { text: title }); return w; };
     // 心情、小结、人物都是智能填充给的，关掉就不显示
-    if (p.smart()) {
+    // 还一条都没有时不摆空图表
+    if (p.smart() && p.all().some((r) => r.entries.length)) {
       // 一年
       const y = Number(day.slice(0, 4)), yr = box(y === Number(today.slice(0, 4)) ? "这一年的心情" : `${y}年的心情`, "year"), heat = yr.createDiv("ll-heat");
       const first = new Date(y, 0, 1, 12);
@@ -392,7 +393,7 @@ export class HomeView extends ItemView {
         c.onclick = () => this.go(k);
         if (k === day) { c.addClass("cur"); c.setAttribute("aria-current", "date"); }
         c.createEl("b").style.background = moodPaint(ms);
-        c.createDiv({ text: k === today ? "今天" : WD[d.getDay()] }); for (const t of ms.length ? ms.map((x) => x.mood) : ["无"]) c.createDiv({ text: t });
+        c.createDiv({ text: k === today ? "今天" : WD[d.getDay()] }); for (const x of ms) c.createDiv({ text: x.mood });
       }
     }
     // 那年今日

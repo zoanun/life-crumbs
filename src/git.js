@@ -4,7 +4,7 @@ import { NOTE_DIR } from "./notes.js";
 
 // 在 Obsidian 里直接同步笔记仓库，不用切到别的应用。
 // 顺序：提交本机改动 → 拉取 → 合并 → 写入文件 → 最后才移动分支 → 推送。中途断了，下次再来不会丢东西。
-export class SyncError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
+export class SyncError extends Error { constructor(kind, message, why = "") { super(message); this.kind = kind; this.why = why; } } // why：技术原因，只写进控制台
 
 const missing = (p) => Object.assign(new Error(`ENOENT: ${p}`), { code: "ENOENT" });
 const clean = (p) => p.replace(/^\.?\/+/, "").replace(/\/+$/, "").replace(/\/{2,}/g, "/");
@@ -69,7 +69,7 @@ export function gitHttp(request, timeout = 60e3) {
     let timer, r;
     try {
       r = await Promise.race([request({ url, method, headers, body: data && exact(data), throw: false }), new Promise((_, no) => { timer = window.setTimeout(() => no(new Error("超时")), timeout); })]);
-    } catch (e) { throw new SyncError("network", `连不上服务器：${e.message}`); } finally { window.clearTimeout(timer); }
+    } catch (e) { throw new SyncError("network", "连不上 git 服务器", e.message); } finally { window.clearTimeout(timer); }
     return { url, method, statusCode: r.status, statusMessage: String(r.status), headers: Object.fromEntries(Object.entries(r.headers || {}).map(([k, v]) => [k.toLowerCase(), v])), body: [new Uint8Array(r.arrayBuffer)] };
   } };
 }
@@ -120,7 +120,7 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
   const fs = gitFs(adapter, lf), http = gitHttp(request), dir = "/", o = { fs, dir, cache: {} };
   if (!(await adapter.exists(".git/HEAD"))) throw new SyncError("repo", "这个笔记库还没有接上 git 仓库");
   if (await adapter.exists(".git/index.lock")) throw new SyncError("busy", "另一个程序正在同步，稍等再试");
-  if (await adapter.exists(".git/MERGE_HEAD")) throw new SyncError("conflict", "上次合并还没处理完，请先用别的 git 工具处理好");
+  if (await adapter.exists(".git/MERGE_HEAD")) throw new SyncError("conflict", "上次的合并还没做完，请在电脑上用 git 软件处理好再同步");
   const branch = await git.currentBranch(o), url = await git.getConfig({ ...o, path: REMOTE }), where = parseRemote(url || "");
   if (!branch || !where) throw new SyncError("repo", "还没有填仓库地址，或者不是 https:// 开头的地址。请到设置的“同步”里填");
   const owner = where.path.split("/")[0], mine = `refs/heads/${branch}`, theirs = `refs/remotes/origin/${branch}`;
@@ -165,7 +165,7 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
   try {
     say("正在保存改动"); await commit();
     for (let i = 0; ; i++) {
-      say("正在拉取"); await fetch(); await commit(); await merge();
+      say("正在接收"); await fetch(); await commit(); await merge();
       if ((await head()) === (await git.resolveRef({ ...o, ref: theirs }))) break;
       say("正在上传");
       sent = (await changes(o, await git.resolveRef({ ...o, ref: theirs }), await head())).length; // 连同上次没传成的一起算
@@ -327,9 +327,9 @@ async function changes(o, a, b) {
 
 function explain(e) {
   if (e instanceof SyncError) return e;
-  if (e.code === "HttpError") { const s = e.data?.statusCode; return s === 401 || s === 403 ? new SyncError("token", "git 令牌不对，或者没有这个仓库的写入权限") : new SyncError("network", `服务器返回了 ${s}，稍后再试`); }
-  if (e.code === "UserCanceledError") return new SyncError("token", "git 令牌不对，或者没有这个仓库的写入权限");
-  if (e.code === "MergeConflictError" || e.code === "MergeNotSupportedError") return new SyncError("conflict", `两边改了同一个文件，没法自动合并：${(e.data?.filepaths || []).slice(0, 3).join("、")}。手机上的内容没有动，请到电脑上处理`);
-  if (e.code === "CheckoutConflictError") return new SyncError("again", "同步时有文件又改了，请再点一次");
+  if (e.code === "HttpError") { const s = e.data?.statusCode; return s === 401 || s === 403 ? new SyncError("token", "git 令牌不对，或者没有写入权限，换一个试试") : new SyncError("network", "git 服务器出了问题", `HTTP ${s}`); }
+  if (e.code === "UserCanceledError") return new SyncError("token", "git 令牌不对，或者没有写入权限，换一个试试");
+  if (e.code === "MergeConflictError" || e.code === "MergeNotSupportedError") return new SyncError("conflict", `两台设备都改了“${(e.data?.filepaths || []).slice(0, 3).join("、")}”，不知道该留哪份。把这里的改成和另一台一样，再同步一次就好`);
+  if (e.code === "CheckoutConflictError") return new SyncError("again", "刚才笔记又有改动，再同步一次就好");
   return e;
 }

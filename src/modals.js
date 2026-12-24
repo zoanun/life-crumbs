@@ -26,7 +26,7 @@ export class InputModal extends Modal {
     this.titleEl.setText(this.title);
     if (this.hint) this.contentEl.createEl("p", { text: this.hint, cls: "ll-sub" });
     const bar = this.long && this.contentEl.createDiv();
-    const i = this.contentEl.createEl(this.long ? "textarea" : "input", { cls: "ll-input", attr: { "aria-label": this.title } });
+    const i = this.contentEl.createEl(this.long ? "textarea" : "input", { cls: "ll-input", attr: { ...(this.long ? {} : { type: "text" }), "aria-label": this.title } });
     if (this.secret) { i.type = "password"; i.autocomplete = "off"; }
     i.value = this.value;
     if (this.long) i.rows = 8;
@@ -110,7 +110,7 @@ function when(ms) {
 
 export class ModelModal extends Modal {
   constructor(plugin) { super(plugin.app); this.plugin = plugin; }
-  onOpen() { this.modalEl.addClass("ll-modal", "ll-wide"); this.titleEl.setText("AI 模型"); this.draw(); }
+  onOpen() { this.modalEl.addClass("ll-modal", "ll-wide"); this.titleEl.setText("模型"); this.draw(); }
   draw(status = "") {
     const { contentEl: el, plugin: p } = this, { book } = p, rec = book.d.records;
     el.empty();

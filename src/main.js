@@ -19,7 +19,7 @@ import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
 import { SettingTab } from "./settings.js";
 
-const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, secret: "" };
+const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, tools: false, secret: "" };
 const DAY_MS = 86400e3;
 export const CREDITS = "https://modelscope.cn/magicube/usage"; // 魔搭“我的魔粒”，没登录会先让登录
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
@@ -71,7 +71,7 @@ export default class LifeLog extends Plugin {
     this.registerMarkdownPostProcessor((el, ctx) => {
       if (this.isNote(ctx.sourcePath)) linkUp(el, this.linksIn(ctx.sourcePath), this, "a", ctx.sourcePath);
     });
-    this.addSettingTab(new SettingTab(this.app, this));
+    this.addSettingTab((this.tab = new SettingTab(this.app, this)));
 
     this.app.workspace.onLayoutReady(async () => {
       await this.reindex();
@@ -114,6 +114,7 @@ export default class LifeLog extends Plugin {
     });
   }
 
+  openSettings(tab) { this.tab.tab = tab; this.app.setting.open(); this.app.setting.openTabById(this.manifest.id); }
   onunload() { this.toast?.remove(); }
   box() { return (this.toast ||= toast(this.app.workspace.containerEl.ownerDocument)); }
   beat() {
@@ -236,16 +237,16 @@ export default class LifeLog extends Plugin {
     this.auto.begin();
     try {
       const r = await syncRepo({ adapter: this.app.vault.adapter, request: requestUrl, token, win: Platform.isWin, folder: normalizePath(this.settings.folder), lock: (f) => this.serial(f), say: (x) => quiet || t.busy(x), message: Platform.isMobile ? "手机同步" : "电脑同步" });
-      const what = [r.sent && `传上去 ${r.sent} 个文件`, r.got && `拉下来 ${r.got} 个文件`].filter(Boolean).join("，"), left = this.pending();
-      if (!quiet || what) t.done(`同步完成${what ? "，" + what : "，没有新内容"}${left ? (this.canAuto() ? "。还有内容在等 AI 处理，好了会自动再传" : "。还有内容在等 AI 处理，好了再同步一次") : ""}`);
+      const what = [r.sent && `传上去 ${r.sent} 个文件`, r.got && `收到 ${r.got} 个文件`].filter(Boolean).join("，"), left = this.pending();
+      if (!quiet || what) t.done(`同步完成${what ? "，" + what : "，没有新内容"}${left ? (this.canAuto() ? "。还有内容在智能填充，好了会自动再传" : "。还有内容在智能填充，好了再同步一次") : ""}`);
       ok = true;
       this.auto.done(r.files); this.data.syncedAt = began; this.persist();
       if (r.got) this.reindexSoon(false);
       if (r.files.some((f) => f.startsWith(`${this.manifest.dir}/`) && /\.(js|css)$/.test(f))) new Notice("生活日志插件有新版本，关掉 Obsidian 再打开就生效。", 10000);
     } catch (e) {
       this.auto.fail(e);
-      if (!e.kind) console.error("[生活日志] 同步", e);
-      if (!quiet) t.fail(`同步没有成功：${e.message}`, auto ? 5000 : 12000);
+      if (!e.kind || e.kind === "network") console.error("[生活日志] 同步", e.why || e); // 技术原因留在控制台，界面上只说要不要动手
+      if (!quiet) t.fail(`${e.message}${e.kind === "network" ? `，笔记都在，${this.canAuto() || this.settings.syncTimer ? "稍后会自动再试" : "过会儿再同步一次"}` : ""}`, auto ? 5000 : 12000);
       if (e.kind === "token" && !auto) this.askGitToken();
     } finally { this.syncing = false; this.refresh(); this.checkSync(); }
     if (ok) window.setTimeout(() => this.checkGit().catch((e) => console.warn("[生活日志] 检查 .git", e.message)), 4000);

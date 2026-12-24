@@ -75,25 +75,25 @@ export class SettingTab extends PluginSettingTab {
 
   ai(el) {
     const p = this.plugin, s = p.settings;
-    this.row(el, "智能填充", ["管这些：心情、标签、配图、人物、资料整理、小结。", "关掉后都停，什么都不发给 AI。已有的不会删。"]).addToggle((t) => t.setValue(p.smart()).onChange(async (v) => { s.smart = v; await this.save(); if (v) p.queue.retryAll(); this.display(); }));
+    this.row(el, "智能填充", ["管这些：心情、标签、配图、人物、资料整理、小结。", "关掉后这些都停，已有的不会删。"]).addToggle((t) => t.setValue(p.smart()).onChange(async (v) => { s.smart = v; await this.save(); if (v) p.queue.retryAll(); this.display(); }));
     if (!p.smart()) return;
     const env = Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY;
     this.secret(el, "魔搭 token", { get: () => p.token(), set: (v) => p.setToken(v), tip: () => [
-      (p.fileToken || env) && !p.hasOwnToken() ? "相当于一把钥匙，已经自动读到了，不用再填。在这里改，只影响这台设备。" : "相当于一把钥匙，填了才能用 AI。只存在这台设备上，每台各填一次。",
-      "魔粒是 AI 的免费额度，每天登录一次魔搭才会发。",
+      (p.fileToken || env) && !p.hasOwnToken() ? "相当于一把钥匙，已经自动读到了，不用再填。在这里改，只影响这台设备。" : "相当于一把钥匙，填了就能智能填充，文字会交给魔搭处理。只存在这台设备上，每台各填一次。",
+      "魔粒是魔搭的免费额度，每天登录一次魔搭才会发。",
     ], describe: (d) => {
       const ok = !!p.token();
       if (ok) { p.creditLink(d.createDiv(), "去魔搭领魔粒"); return; }
-      d.createDiv({ text: "必填，填了 AI 才能用", cls: "ll-need" });
+      d.createDiv({ text: "必填，填了才能智能填充", cls: "ll-need" });
       d.createDiv().createEl("a", { text: "去魔搭复制访问令牌（免费）", href: TOKEN_URL });
     } });
-    this.row(el, "AI 模型", "看看现在用的是哪个 AI。平时不用管。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
+    this.row(el, "模型", "看看现在用的是哪个。平时不用管。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
     new Setting(el).setName("配图").setHeading();
-    this.toggle(el, "自动配图", "没放照片的日志，AI 会帮你画一张。", "autoImage");
+    this.toggle(el, "自动配图", "没放照片的日志，会帮你画一张。", "autoImage");
     this.row(el, "每天最多自动配图", "画图比较费魔粒，画够这么多张，当天就不再自动画了。").addSlider((x) => x.setLimits(1, 10, 1).setValue(s.maxImages).setDynamicTooltip().onChange((v) => { s.maxImages = v; this.save(); }));
     new Setting(el).setName("资料").setHeading();
     this.toggle(el, "自动整理资料", "介绍某个人、某件东西的内容，会自动收进“资料”，方便以后查。收错了，30 天内可以移回来。", "autoNote");
-    this.row(el, "小结", "AI 帮你回顾这段时间，显示在首页。记得太少就不写，私密的不会用到。").setHeading();
+    this.row(el, "小结", "帮你回顾这段时间，显示在首页。记得太少就不写，没勾智能填充的不会用到。").setHeading();
     this.toggle(el, "每周小结", "每周一写上一周的。", "weekly");
     this.toggle(el, "每月小结", "每月 1 日写上个月的。", "monthly");
     this.toggle(el, "每年小结", "每年 1 月 1 日写去年的。", "yearly");

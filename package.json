@@ -1,6 +1,6 @@
 {
   "name": "life-crumbs",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,5 +14,5 @@
     "isomorphic-git": "^1.45.16"
   },
   "license": "MIT",
-  "description": "随手记下生活碎片，AI 自动补心情、标签和配图，汇成一个好看的首页。Jot down moments of your day, let AI add moods, tags and pictures, and see it all on a homepage. Chinese interface."
+  "description": "随手记下生活碎片，自动补上心情、标签和配图，汇成一个好看的首页。Jot down moments of your day, get moods, tags and pictures filled in, and see it all on a homepage. Chinese interface."
 }
