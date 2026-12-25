@@ -1,4 +1,3 @@
-import { KINDS } from "./notes.js";
 import { STATUS, dayOf, groupOf, isLate, isOpen, showDay, timesOf } from "./todos.js";
 
 // 资料页、待办页的右栏：只放和这一页有关的。box(标题) 建一块，返回放内容的地方
@@ -10,7 +9,7 @@ const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1, -3);
 export function noteSide(box, view) {
   const p = view.plugin, all = [...p.notes].filter(([path]) => path.split("/").length > 2).map(([path, l]) => ({ path, l, kind: path.split("/")[1], n: p.related(path).length }));
   if (!all.length) return;
-  const kinds = [...new Set([...KINDS, ...all.map((x) => x.kind)])].map((k) => [k, all.filter((x) => x.kind === k).length]).filter(([, n]) => n);
+  const kinds = [...new Set([...p.kinds(), ...all.map((x) => x.kind)])].map((k) => [k, all.filter((x) => x.kind === k).length]).filter(([, n]) => n);
   const el = pills(box("分类"));
   // 再点一下就取消
   for (const [k, n] of kinds) pill(el, `${k} ${n}`, view.noteKind === k, () => { view.noteKind = view.noteKind === k ? "" : k; view.refresh(); });

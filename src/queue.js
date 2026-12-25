@@ -64,14 +64,14 @@ export class Queue {
 
   async analyze(job, entry) {
     if (!entry.text) return this.drop(job);
-    const r = await this.h.ai.analyze(entry.text, this.h.tags(), this.h.titles?.(), this.h.todoNames?.());
+    const r = await this.h.ai.analyze(entry.text, this.h.tags(), this.h.titles?.(), this.h.todoNames?.(), this.h.kinds?.());
     if (!this.alive(job)) return; // 等待期间原文被改过，已有新任务
     if (job.names) { await this.h.addPeople(job, r, entry.text); return this.drop(job); } // 只是回头认人名
     // 要查资料、要加待办的，另外排一个任务；同一条日志只处理一次
     const act = job.names || !this.h.runAgent || !this.h.canAct?.(job) ? [] : (r.act || []).filter((x) => x !== "todo" || this.h.settings().autoTodo);
     if (act.length) {
       this.add({ id: job.id, path: job.path, day: job.day, kind: "agent", want: act, find: r.find || "" });
-      if (act.includes("fill") || !r.note?.force) r.note = null; // 说了待办的，日志要留着
+      if (act.includes("fill") || act.includes("sort") || !r.note?.force) r.note = null; // 说了待办的，日志要留着
     }
     // 纯介绍的内容搬到资料，用户明说是资料的不看开关；移回来过的（手动里有“日志”）不再搬
     if (r.note && (r.note.force || this.h.settings().autoNote) && !entry.manual.includes("日志") && (await this.h.toNote(job, r.note, entry.text))) { this.remove(job.id, "analyze"); this.remove(job.id, "image"); return; }
@@ -81,7 +81,7 @@ export class Queue {
     // 用户确定修改后，按新内容重画；旧图留到新图画好再换
     if (job.redraw) { this.add({ id: job.id, path: job.path, day, kind: "image", prompt: r.prompt || entry.text.slice(0, 200), replace: true }); return; }
     // 直接在日志文件里改的，没有“确定”这一步，不自动配图
-    if (s.autoImage && !job.noImage && !act.includes("fill") && bare(entry) && r.prompt && (this.h.imageDays[day] || 0) < s.maxImages && !this.find(job.id, "image")) {
+    if (s.autoImage && !job.noImage && !act.includes("fill") && !act.includes("sort") && bare(entry) && r.prompt && (this.h.imageDays[day] || 0) < s.maxImages && !this.find(job.id, "image")) {
       this.h.imageDays[day] = (this.h.imageDays[day] || 0) + 1;
       this.add({ id: job.id, path: job.path, day, kind: "image", prompt: r.prompt });
     }

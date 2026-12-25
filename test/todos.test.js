@@ -122,3 +122,7 @@ test("首页的待办：过期的在最前，再是三天内的；正在做的�
   const l = [["d", { plan: "2026-12-28" }], ["e", { plan: "2026-12-29" }], ["a", { due: "2026-12-20" }], ["b", { plan: "2026-12-25 18:00" }], ["c", { plan: "2026-12-30", due: "2026-12-27" }], ["f", {}], ["g", { plan: "2026-12-25", status: "done" }], ["h", { plan: "2026-12-10", due: "2027-01-30" }], ["i", { status: "doing" }], ["j", { plan: "2026-12-20", status: "dropped" }], ["k", { plan: "2027-01-20", status: "doing" }]].map(([id, o]) => T.blank({ id, text: id, ...o }));
   assert.deepEqual(T.soon(l, NOW).map((t) => t.id), ["a", "h", "b", "d", "c", "k", "i"]);
 });
+test("排序：先看哪天，同一天要紧的在前，再看几点；首页的提醒也一样", () => {
+  const now = new Date(2026, 11, 25, 10), t = (text, plan, level = "", weight = "") => T.blank({ id: `td-${text}`, text, plan, level, weight }), l = [t("普通三点", "2026-12-25 15:00"), t("高八点", "2026-12-25 20:00", "高"), t("重要九点", "2026-12-25 21:00", "", "重要"), t("低", "2026-12-25", "低"), t("明天高", "2026-12-26", "高"), t("普通两点", "2026-12-25 14:00"), t("昨天低", "2026-12-24", "低")], want = "昨天低,高八点,重要九点,普通两点,普通三点,低,明天高";
+  assert.equal([...l].sort((a, b) => T.ahead(a, b)).map((x) => x.text).join(), want); assert.equal(T.soon(l, now).map((x) => x.text).join(), want);
+});

@@ -4,7 +4,8 @@ import { honest, runAgent } from "../src/agent.js";
 import { addTodo, blank } from "../src/todos.js";
 import { any, baidu, fit72, likeOfficial, lookUp, pageText, readPage, webSearch } from "../src/search.js";
 import { parseAnalysis } from "../src/ai.js";
-import { isKin, kinOf, polished } from "../src/notes.js";
+import { applyMerge, dropFix, isKin, kinOf, namedKind, planText, polished } from "../src/notes.js";
+import { unionMerge } from "../src/git.js";
 import { Queue } from "../src/queue.js";
 import * as F from "../src/format.js";
 
@@ -134,4 +135,57 @@ test("自动配图：去掉开头的空白再看，图在最前面就不配，�
   assert.deepEqual(F.picsIn(`看${m(a)}这个 ![[x.pdf]]`), [a]); assert.equal(F.dropPics(`看${m(a)}这个\n${m(b)}`), "看这个");
   const run = async (entry) => { const jobs = [], h = { jobs, imageDays: {}, pace: {}, tags: () => [], settings: () => ({ autoImage: true, maxImages: 3 }), persist: async () => {}, changed() {}, notify() {}, getEntry: async () => entry, applyAnalysis: async () => {}, ai: { analyze: async () => ({ act: [], note: null, prompt: "一只猫" }) } }, q = new Queue(h, () => 1e9); q.add({ id: "log-1", day: "2026-12-25", kind: "analyze" }); await q.run("analyze"); return jobs.map((j) => j.kind).join(); };
   assert.equal(await run(E(`哈\n${m(a)}\n哥`, [b])), "image"); assert.equal(await run(E(` \n${m(a)}\n哈`)), ""); assert.equal(await run(E("", [a])), "");
+});
+const cats = [{ id: "资料/物品/团团.md", kind: "物品", title: "团团", aliases: [], body: "团团是一只橘猫" }, { id: "资料/人物/团团.md", kind: "人物", title: "团团", aliases: [], body: "团团是我的宠物" }, { id: "资料/人物/小林.md", kind: "人物", title: "小林", aliases: ["阿林"], body: "属兔" }];
+test("整理资料：合并、换分类、改名、加别名都先列成打算；只看原文提到的，没提到的不给看也不能动", async () => {
+  const run = async (text, a) => { const p = play([call("tidy_notes", { quote: text.slice(0, 6), ...a })], "无"), r = await go({ text, notes: cats, want: ["sort"], ask: p.ask }); return { r, sent: p.sent }; };
+  const say = "呼叫智能填充，你合并一下物品里的团团和人物里的团团", m = await run(say, { ids: ["n1", "n2"], kind: "宠物", title: "团团" });
+  assert.deepEqual(m.r.plans, [{ ids: [cats[0].id, cats[1].id], kind: "宠物", title: "团团", aliases: [], whole: false }]); assert.equal(m.sent.length, 1); assert.match(m.sent[0][0].content, /橘猫/); assert.ok(!m.sent[0][0].content.includes("属兔"));
+  assert.deepEqual((await run("把小林改名叫林雪，也叫雪儿", { ids: ["n1"], kind: "人物", title: "林雪", aliases: ["雪儿", "编的"] })).r.plans[0], { ids: [cats[2].id], kind: "人物", title: "林雪", aliases: ["雪儿"], whole: false });
+  for (const a of [{ ids: ["n9"], kind: "宠物", title: "团团" }, { ids: ["n1"], kind: "宠物", title: "编的名字" }, { ids: ["n1"], kind: "人物", title: "团团" }, { ids: ["n1"], kind: "物品", title: "团团" }, { quote: "没说过的话", ids: ["n1"], kind: "宠物", title: "团团" }]) { const { r } = await run("团团是宠物，不是物品", a); assert.equal(r.plans.length, 0); assert.ok(r.missed); }
+  const none = play(); assert.equal((await go({ text: "合并甲和乙", notes: cats, want: ["sort"], ask: none.ask })).missed, "没看出说的是哪一份，把资料的名称写上再说一次"); assert.equal(none.sent.length, 0);
+});
+test("整理资料：分析时认得出来，不另存资料；光喊智能填充不去查；问用户的话说得清楚", () => {
+  const act = (o) => parseAnalysis(JSON.stringify({ moods: ["平静"], ...o }), "x").act;
+  assert.deepEqual(act({ act: ["fill", "sort"], find: "" }), ["sort"]); assert.deepEqual(act({ act: ["sort", "fill"], find: "苏轼" }), ["fill", "sort"]);
+  assert.match(planText({ ids: [cats[0].id, cats[1].id], kind: "宠物", title: "团团" }).title, /物品\/团团、人物\/团团 并成一份/);
+  assert.match(planText({ ids: [cats[2].id], kind: "人物", title: "林雪", aliases: ["雪儿"] }).text, /^改名为“林雪”.*别名“雪儿”/); assert.match(planText({ ids: [cats[0].id], kind: "宠物", title: "团团" }).text, /从“物品”挪到“宠物”/);
+});
+test("待办：几件独立的事分开建，硬凑的总的那条不要；真有大事的还是子任务", async () => {
+  const run = async (text, a, had = []) => { const r = await go({ text, todos: had, want: ["todo"], ...play([call("add_todo", { quote: text.slice(0, 4), ...a })], "无") }); return r.ops.reduce((x, op) => op(x, NOW), had).map((t) => [t.text, t.note, t.plan, t.parent ? "子" : ""]); };
+  const kids = ["取团购", "取快递", "买豆腐", "买豆腐乳"].map((text) => ({ text })), text = "取团购是巧克力，然后再取快递，再买豆腐，再买豆腐乳";
+  assert.deepEqual(await run(text, { text: "取团购、取快递，买豆腐、豆腐乳", note: "巧克力", plan: "2026-12-25", children: kids }), [["取团购", "巧克力", "2026-12-25", ""], ["取快递", "", "2026-12-25", ""], ["买豆腐", "", "2026-12-25", ""], ["买豆腐乳", "", "2026-12-25", ""]]);
+  assert.deepEqual((await run(text, { text: "取团购、取快递", children: kids.slice(0, 2) }, [blank({ id: "td-1", text: "取快递" })])).map((x) => x[0]), ["取快递", "取团购"]);
+  assert.deepEqual((await run("准备搬家，打包、叫车", { text: "准备搬家", children: [{ text: "打包" }, { text: "叫车" }] })).map((x) => x[3]), ["", "子", "子"]);
+});
+test("合并后按时间排好；有没编号的就不动；已经排好的一个字不改", () => {
+  const e = (t, id) => `## ${t}\n${t}的事\n心情:: 平静\n^log-20261225-${id}`, head = "---\n日期: 2026-12-25\n---", bad = `${head}\n\n${e("12:41", "124100")}\n\n${e("17:15", "171500")}\n${e("14:11", "141100")}\n`;
+  assert.equal(F.sortDay(bad), `${head}\n\n${e("12:41", "124100")}\n\n${e("14:11", "141100")}\n\n${e("17:15", "171500")}\n`); assert.equal(F.sortDay(F.sortDay(bad)), F.sortDay(bad));
+  const own = `${bad}\n## 09:00\n自己写的\n`; assert.equal(F.sortDay(own), own);
+  const m = unionMerge(() => true)({ contents: [`${head}\n`, `${head}\n\n${e("17:15", "171500")}\n`, `${head}\n\n${e("14:11", "141100")}\n`], path: "2026-12-25.md" }); assert.ok(m.cleanMerge); assert.deepEqual(F.parseDay(m.mergedText).map((x) => x.time), ["14:11", "17:15"]);
+});
+test("资料：纠正分类的话不写进去，也不会被“旧内容不能丢”补回来；真内容和只剩这一句时都留着", () => {
+  const rec = (text) => ({ id: "log-1", day: "2026-12-25", time: "10:00", text, images: [], private: false }), go = (body, facts, kind = "宠物", names = ["团团"]) => applyMerge({ fm: "", body, conflicts: [], records: [rec("新")] }, { facts, conflicts: [] }, { kind, names }).body;
+  assert.equal(go("- 团团是我的宠物，不是物体。", ["团团是一只橘猫。", "团团于2020年3月1日出生。"]), "- 团团是一只橘猫。\n- 团团于2020年3月1日出生。"); assert.equal(go("", ["团团是一只橘猫。", "团团是我的宠物，不是物体。"]), "- 团团是一只橘猫。");
+  assert.equal(go("", ["团团是我的宠物，不是物体。"]), "- 团团是我的宠物。"); assert.equal(go("", ["团团是猫，不是物品。", "爱晒太阳"]), "- 团团是猫。\n- 爱晒太阳");
+  for (const s of ["小林是北京人，不是上海人", "他真不是人", "耳机不是东西太差，是没电了", "小林的宠物是一只狗"]) assert.equal(dropFix(s), s); assert.equal(go("", ["小林的宠物是一只狗", "属兔"], "宠物", ["小林"]), "- 小林的宠物是一只狗\n- 属兔");
+});
+test("分类：用户点名要的才新建，魔搭自己发明的不要；自己建的文件夹也能用", async () => {
+  for (const t of ["把海底捞放到餐厅类", "海底捞归到“餐厅”", "新建一个分类叫餐厅，把海底捞放进去", "海底捞挪到餐厅"]) assert.equal(namedKind(t, "餐厅"), "餐厅", t);
+  for (const t of ["海底捞是一家餐厅", "整理一下海底捞", "昨天去餐厅吃了海底捞"]) assert.equal(namedKind(t, "餐厅"), "", t); assert.equal(namedKind("放到附件类", "附件"), "");
+  const notes = [{ id: "资料/物品/海底捞.md", kind: "物品", title: "海底捞", aliases: [], body: "火锅" }], run = async (text, kind, kinds) => (await go({ text, notes, kinds, want: ["sort"], ...play([call("tidy_notes", { quote: text.slice(0, 5), ids: ["n1"], kind, title: "海底捞", whole: true })], "无") })).plans.map((p) => [p.kind, p.whole]);
+  assert.deepEqual(await run("把海底捞放到餐厅类", "餐厅"), [["餐厅", true]]); assert.deepEqual(await run("海底捞不是物品，换个分类", "美食"), []); assert.deepEqual(await run("海底捞不是物品，换个分类", "美食", ["物品", "美食"]), [["美食", true]]);
+  const an = (text, kind, kinds) => parseAnalysis(JSON.stringify({ moods: ["平静"], note: { kind, title: "海底捞" } }), text, [], false, kinds).note;
+  assert.equal(an("海底捞是火锅店", "餐厅", ["概念", "餐厅"]).kind, "餐厅"); assert.equal(an("海底捞是火锅店", "餐厅"), null); const n = an("海底捞是火锅店，放到餐厅类", "餐厅"); assert.deepEqual([n.kind, n.newKind], ["概念", "餐厅"]);
+  assert.match(planText({ ids: [notes[0].id], kind: "餐厅", title: "海底捞", whole: true }, true).text, /新分类，会一起建好.*从日志里拿掉/);
+});
+test("整理资料：还办了待办的，日志留着", async () => {
+  const text = "把小林改名叫林雪，明天去取快递", r = await go({ text, notes: cats, want: ["sort", "todo"], ...play([call("tidy_notes", { quote: "把小林改名叫林雪", ids: ["n1"], kind: "人物", title: "林雪", whole: true }), call("add_todo", { quote: "明天去取快递", text: "取快递" })]) });
+  assert.equal(r.ops.length, 1); assert.equal(r.plans[0].whole, false);
+});
+test("待办框里说一句话：几件事各带各的时间和重要性，来源是空的；规则换成“都要处理”", async () => {
+  const text = "明天下午三点去银行换卡，挺重要的，再买点豆腐", p = play([call("add_todo", { quote: "明天下午三点去银行换卡", text: "去银行换卡", plan: "2026-12-26 15:00", weight: "重要" }, "a"), call("add_todo", { quote: "买点豆腐", text: "买豆腐" }, "b")]);
+  const r = await runAgent({ text, want: ["todo"], direct: true, now: NOW, ask: p.ask }), l = r.ops.reduce((x, op) => op(x, NOW), []);
+  assert.deepEqual(l.map((t) => [t.text, t.plan, t.weight, t.source]), [["去银行换卡", "2026-12-26 15:00", "重要", ""], ["买豆腐", "", "", ""]]); assert.equal(p.sent.length, 1); assert.match(p.sent[0][0].content, /都要处理/); assert.ok(!p.sent[0][0].content.includes("宁可漏掉"));
+  const log = play("无"); await go({ text, want: ["todo"], ask: log.ask }); assert.match(log.sent[0][0].content, /宁可漏掉/);
 });

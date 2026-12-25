@@ -8,7 +8,7 @@ import { noteSide, todoSide } from "./side.js";
 import { isAI } from "./main.js";
 import { iconOf } from "./weather.js";
 import { Lightbox } from "./lightbox.js";
-import { KINDS, waiting } from "./notes.js";
+import { waiting } from "./notes.js";
 import { CityModal } from "./city.js";
 
 export const VIEW = "life-log-home";
@@ -204,7 +204,7 @@ export class HomeView extends ItemView {
   }
   // 资料总览：按类别列出每份资料
   notesPage() {
-    const el = this.left, groups = new Map(KINDS.map((k) => [k, []]));
+    const el = this.left, groups = new Map(this.plugin.kinds().map((k) => [k, []]));
     el.empty(); this.ro.disconnect(); this.st = null;
     for (const [path, l] of this.plugin.notes) { const k = path.split("/")[1]; if (path.split("/").length > 2) groups.set(k, [...(groups.get(k) || []), { path, l }]); }
     const ws = words(this.pageWords || ""), plain = (l) => [l.body.replace(/^- /gm, "").replace(/!\[\[[^\]]+\]\]|\[\[[^\]|]*\/附件\/[^\]|]+\|([^\]]*)\]\]/g, "$1"), ...l.records.map((x) => x.text)].join(" ").replace(/\s+/g, " ").trim();
@@ -362,7 +362,7 @@ export class HomeView extends ItemView {
     const src = art ? (art.taskId ? "配图中…" : "配图排队中") : "";
     if (src) g.createSpan({ text: src, cls: "ll-src", attr: art?.error ? { title: art.error } : {} });
     const todo = on && p.queue.find(e.id, "agent");
-    if (todo) g.createSpan({ text: todo.want.includes("fill") ? "正在查资料…" : "正在整理待办…", cls: "ll-src", attr: todo.error ? { title: todo.error } : {} });
+    if (todo) g.createSpan({ text: todo.want.includes("fill") ? "正在查资料…" : todo.want.includes("sort") ? "正在整理资料…" : "正在整理待办…", cls: "ll-src", attr: todo.error ? { title: todo.error } : {} });
     const mine = e.id ? p.todos().filter((x) => x.source.endsWith(`#^${e.id}`)) : [];
     if (mine.length) g.createEl("button", { text: `待办 ${mine.filter((x) => x.status === "done").length}/${mine.length}`, cls: "ll-link", attr: { "aria-label": `这条日志加了 ${mine.length} 条待办，去看看` } }).onclick = () => this.showTodos();
     if (!g.childElementCount) g.remove();
@@ -379,7 +379,7 @@ export class HomeView extends ItemView {
       add("重新判断心情和标签", "refresh-cw", () => p.reanalyze(rec, e));
       add(hasAI ? "换一张配图" : "生成配图", "image", () => p.makeImage(rec, e));
     }
-    if (e.text) add("存到资料", "folder-input", () => new NoteModal(this.app, e.people[0] || "", (n) => p.toNote({ id: e.id, path: rec.path, day: rec.day }, n, undefined, true)).open());
+    if (e.text) add("存到资料", "folder-input", () => new NoteModal(this.app, p.kinds(), e.people[0] || "", (n) => p.toNote({ id: e.id, path: rec.path, day: rec.day }, n, undefined, true)).open());
     if (hasAI) add("去掉配图", "image-off", () => p.dropImage(rec, e));
     // 当时没勾智能填充的，以后想补就点这个
     if (e.private && p.smart()) add("智能填充", "wand-2", () => p.setPrivate(rec, e, false));

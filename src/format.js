@@ -143,6 +143,15 @@ export function updateEntry(content, id, fn) {
   return [...lines.slice(0, e.start), ...(next ? writeEntry(next).split("\n") : []), ...rest].join("\n");
 }
 
+// 两台设备的记录合到一起后，按时间排好。有一条没编号就不动，可能是用户自己写的标题
+export function sortDay(content) {
+  const text = content.replace(/\r\n/g, "\n"), all = parseDay(text);
+  if (all.length < 2 || all.some((e) => !e.id) || all.every((e, i) => !i || all[i - 1].time <= e.time)) return content;
+  const lines = text.split("\n"), cut = all.map((e, i) => ({ time: e.time, s: lines.slice(e.start, all[i + 1]?.start).join("\n").trimEnd() }));
+  const head = lines.slice(0, all[0].start).join("\n").trimEnd();
+  return [head, ...cut.sort((a, b) => a.time.localeCompare(b.time)).map((x) => x.s)].filter(Boolean).join("\n\n") + "\n";
+}
+
 export function hash(s) {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;

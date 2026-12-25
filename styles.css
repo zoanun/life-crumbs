@@ -347,12 +347,15 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-todoadd{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.ll-todoadd .ll-btn{flex:none}.lifelog.lifelog .ll-todoadd .ll-find{flex:1 1 150px;order:0}
 .lifelog.lifelog .ll-todoadd .ll-find{padding:7px 12px}
 .ll-todofilter{margin-bottom:20px}
-.ll-fgroups{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:13px}
-.ll-frow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}.ll-frow>.ll-sub{flex:none;width:3.6em}
+.ll-ftop{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:13px}.ll-ftop+.ll-fgroups{margin-top:8px}.lifelog.lifelog .ll-fopen{display:inline-flex;align-items:center;gap:3px}.ll-fopen .ll-ic{display:inline-flex}.ll-fopen svg{width:15px;height:15px}
+.ll-frow{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:100%;font-size:13px}
 .lifelog.lifelog .ll-frow button{height:auto;min-height:30px;margin:0;border-radius:0;box-shadow:none;font-size:13px;white-space:nowrap}
 .lifelog.lifelog .ll-frow button+button{border-left:1px solid var(--line)}.lifelog.lifelog .ll-frow button[aria-pressed=true]+button[aria-pressed=true]{border-left-color:color-mix(in srgb,var(--accent-ink) 40%,transparent)}
 .is-phone .lifelog.lifelog .ll-frow button{min-height:36px}
+.ll-saying{font-size:13px}.ll-saying:not(:empty){margin:-4px 0 12px}
+@container (max-width:440px){.lifelog.lifelog .ll-frow{gap:12px 14px}}
 @container (max-width:400px){.lifelog.lifelog .ll-frow button{padding:4px 9px}}
+@container (max-width:370px){.lifelog.lifelog .ll-frow{gap:10px}.lifelog.lifelog.lifelog .ll-frow button{padding:4px 5px;font-size:12px}.lifelog.lifelog .ll-frow :is(.ll-star,.ll-flag){margin-right:2px}}
 .ll-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .lifelog.lifelog .ll-chips button,.ll-modal .ll-chips button{height:auto;min-height:0;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:transparent;box-shadow:none;color:var(--ink);font-size:13px;line-height:1.6}
 .lifelog.lifelog .ll-chips button[aria-pressed=true],.ll-modal .ll-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}

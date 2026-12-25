@@ -4,7 +4,7 @@ import { tableTools } from "./tabletools.js";
 import { toolbar } from "./toolbar.js";
 import { richSwitch } from "./rich.js";
 import { IMAGE_MODELS } from "./models.js";
-import { KINDS, cleanTitle } from "./notes.js";
+import { cleanTitle } from "./notes.js";
 import { MOODS, dayOf, timeOf } from "./format.js";
 
 export class CaptureModal extends Modal {
@@ -49,12 +49,12 @@ export class InputModal extends Modal {
 
 // 手动存到资料：选类别、写名称
 export class NoteModal extends Modal {
-  constructor(app, title, done) { super(app); this.name = title; this.done = done; }
+  constructor(app, kinds, title, done) { super(app); this.kinds = kinds; this.name = title; this.done = done; }
   onOpen() {
     this.modalEl.addClass("ll-modal", "ll-moodp");
     this.titleEl.setText("存到资料");
     const row = this.contentEl.createDiv("ll-row"), kind = row.createEl("select", { cls: "dropdown", attr: { "aria-label": "类别" } });
-    for (const k of KINDS) kind.createEl("option", { text: k, value: k });
+    for (const k of this.kinds) kind.createEl("option", { text: k, value: k });
     const name = row.createEl("input", { type: "text", cls: "ll-name", attr: { placeholder: "名称，例如 小林", "aria-label": "名称" } });
     name.value = this.name;
     const end = this.contentEl.createDiv("ll-row ll-end");
@@ -98,6 +98,20 @@ export class ConfirmModal extends Modal {
     r.createEl("button", { text: "取消" }).onclick = () => this.close();
     r.createEl("button", { text: this.ok, cls: "mod-warning" }).onclick = () => { this.close(); this.done(); };
   }
+}
+
+// 动资料之前问一声。关掉、按 Esc 都算不做
+export class AskModal extends Modal {
+  constructor(app, { title, text, ok }, done) { super(app); Object.assign(this, { title, text, ok, done, yes: false }); }
+  onOpen() {
+    this.modalEl.addClass("ll-modal");
+    this.titleEl.setText(this.title);
+    this.contentEl.createEl("p", { text: this.text });
+    const r = this.contentEl.createDiv("ll-row ll-end");
+    r.createEl("button", { text: "不用了" }).onclick = () => this.close();
+    r.createEl("button", { text: this.ok, cls: "mod-cta" }).onclick = () => { this.yes = true; this.close(); };
+  }
+  onClose() { this.contentEl.empty(); this.done(this.yes); }
 }
 
 // 今天 11:40、昨天 08:05、12月20日 09:30；不是今年的带上年份

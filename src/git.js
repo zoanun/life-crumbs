@@ -1,6 +1,7 @@
 import git from "isomorphic-git";
 import diff3Merge from "diff3";
 import { NOTE_DIR } from "./notes.js";
+import { sortDay } from "./format.js";
 import { isTodoPath, mergeTodos } from "./todos.js";
 
 // 在 Obsidian 里直接同步笔记仓库，不用切到别的应用。
@@ -85,7 +86,7 @@ export const unionMerge = (both, todos = () => false) => ({ contents: [base, our
     if (!keep) ok = false;
     return x.conflict.a.join("") === x.conflict.b.join("") ? x.conflict.a : [...x.conflict.a, ...x.conflict.b];
   }).join("");
-  return { cleanMerge: ok, mergedText: text };
+  return { cleanMerge: ok, mergedText: keep && /(?:^|\/)\d{4}-\d{2}-\d{2}\.md$/.test(path) ? sortDay(text) : text };
 };
 
 const at = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };

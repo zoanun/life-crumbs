@@ -1,7 +1,16 @@
 import { fileName, isPic, picsIn } from "./format.js";
 
 // 资料：把纯介绍性的记录存成 资料/类别/名称.md，一条一段，同名的往后加
-export const KINDS = ["人物", "物品", "概念"];
+// 分类：这四个是默认的，“资料”下面用户自己建的文件夹也算（见 main.js 的 kinds）
+export const KINDS = ["人物", "宠物", "物品", "概念"];
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// 还没有的分类，只有用户点名要（“放到餐厅类”“新建分类叫餐厅”“挪到餐厅”）才算，不让魔搭自己发明
+export function namedKind(text, name) {
+  const k = cleanTitle(name), q = "[“\"「『]?", e = escRe(k);
+  if (!k || k.length > 10 || k === "附件" || k === NOTE_DIR) return "";
+  return new RegExp(`${e}[”"」』]?(?:这个|这一|的)?(?:分类|类别|类|文件夹)|(?:分类|类别|文件夹)(?:名字)?(?:叫做?|是|为|：|:)?${q}${e}|(?:放|挪|移|归|存|搬|收)(?:到|进|入|在)${q}${e}`, "i").test(text) ? k : "";
+}
+export const pickKind = (name, kinds, text) => kinds.find((k) => k.toLowerCase() === String(name ?? "").trim().toLowerCase()) || namedKind(text, name);
 export const NOTE_DIR = "资料";
 const HEAD = /^## (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\s*$/;
 const ID = /^\^(log-\d{8}-\d{6}(?:-\d+)?)\s*$/;
@@ -22,7 +31,7 @@ export function mentions(text, title) {
   return text.includes(title);
 }
 
-// 原文提到了这些叫法里的哪些。names 第一个是正式名称；两个字的人的别名可能也是普通词（如“石头”），要 sure(别名) 确认是指人才算
+// 原文提到了这些叫法里的哪些。names 第一个是正式名称；两个字的人的别名可能也是普通词（如“木头”），要 sure(别名) 确认是指人才算
 export const shortAlias = (n, i, person) => person && i > 0 && n.length < 3;
 export const called = (text, names, person, sure) => names.filter((n, i) => mentions(text, n) && (!shortAlias(n, i, person) || sure(n)));
 
@@ -77,15 +86,31 @@ export function putRecord(n, r) {
 }
 
 const grams = (s) => { const t = s.replace(/[\s，。、；：！？,.;:!?\-—()（）“”"']/g, ""); return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)); };
+// “团团是宠物，不是物体”是在纠正分类，不是介绍：后半句去掉
+export const dropFix = (s) => s.replace(/((?:是|属于|算)[^，,。；！？\n]*)[，,]\s*(?:而|并|可)?不是(?:一?[个件种只])?(?:物体|物品|东西|人物|人|概念|宠物)(?=[。；！？\n]|$)/g, "$1");
+// 去掉后只剩“团团是我的宠物”，放在哪一类已经说明了，还有别的内容就不写
+const onlyKind = (s, kind, names) => names.some((n) => s.startsWith(n) && new RegExp(`^(?:就|也)?(?:是|属于|算是?)(?:我|我们|咱们?|我家|家里)?养?的?(?:一?[个只种])?${escRe(kind)}[。！]?$`).test(s.slice(n.length)));
+function plainFacts(list, { kind, names = [] } = {}) {
+  const all = [...new Set(list.map(dropFix))], left = kind ? all.filter((s) => !onlyKind(s, kind, names)) : all;
+  return left.length ? left : all;
+}
 // 套用 AI 的合并结果。旧正文里没被新内容或冲突日志覆盖到的句子补回来，免得悄悄丢失
-export function applyMerge(n, { facts, conflicts }) {
+export function applyMerge(n, { facts, conflicts }, about) {
   const used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => [...picsIn(r.text), ...r.images].map(embed))])];
   const have = new Set(grams([...facts, ...conflicts.map((c) => `${c.what}${c.old}`)].join("|")));
   const lost = n.body.split("\n").filter((l) => l.trim() && !IMG.test(l)).flatMap((l) => l.replace(/^\s*[-*] /, "").match(/[^。；！？]*[。；！？]|[^。；！？]+$/g) || []).map((x) => x.trim().replace(/[。；]$/, "")).filter((x) => { const g = grams(x); return g.length > 1 && g.filter((y) => have.has(y)).length / g.length < 0.4; });
   return {
-    ...n, body: [...[...facts, ...lost].map((f) => `- ${f}`), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
+    ...n, body: [...plainFacts([...facts, ...lost], about).map((f) => `- ${f}`), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
     conflicts: [...n.conflicts, ...conflicts.map((c) => `- ${day} ${c.what}：${c.old} → ${c.new}`)], records: n.records.filter((r) => r.private),
   };
+}
+
+// 整理资料前问用户的话。ids 是要动的几份（路径），后面是整理成什么样
+export function planText({ ids, kind, title, aliases = [], whole }, fresh) {
+  const from = ids.map((p) => p.replace(/\.md$/, "").split("/").slice(1)), also = aliases.length ? `加上别名“${aliases.join("、")}”` : "", tail = `${fresh ? `“${kind}”是新分类，会一起建好。` : ""}${whole ? "这条日志只是吩咐，办完就从日志里拿掉。" : ""}`;
+  if (ids.length > 1) return { title: `把 ${from.map((x) => x.join("/")).join("、")} 并成一份？`, text: `合并后放在 ${kind}/${title}${also ? "，" + also : ""}。内容都会留着，日志里的链接跟着改，多出来的文件移到回收站。${tail}`, ok: "合并" };
+  const [k, t] = from[0], what = [k !== kind && `从“${k}”挪到“${kind}”`, t !== title && `改名为“${title}”，原来的名字留作别名`, also].filter(Boolean).join("；");
+  return { title: `整理“${t}”这份资料？`, text: `${what}。日志里的链接跟着改。${tail}`, ok: "确定" };
 }
 
 // 笔记属性里的别名（Obsidian 自带的 aliases），两种写法都认

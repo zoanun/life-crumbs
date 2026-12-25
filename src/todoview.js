@@ -1,12 +1,11 @@
 import { Menu, setIcon } from "obsidian";
 import { ConfirmModal } from "./modals.js";
-import { TodoModal } from "./todomodal.js";
 import { mark } from "./view.js";
-import { LEVELS, STATUS, WEIGHTS, below, childrenOf, groupOf, isLate, isOpen, soon, timesOf, whenOf } from "./todos.js";
+import { ahead, LEVELS, STATUS, WEIGHTS, below, childrenOf, groupOf, isLate, isOpen, soon, timesOf, whenOf } from "./todos.js";
 
 const WHEN = ["过期了", "今天", "以后", "没定时间"];
+const LOOP = { yes: "重复", no: "不重复" };
 const FRESH = () => ({ status: ["todo", "doing"], when: [], level: [], weight: [], repeat: [] });
-const RANK = { 高: 0, 中: 1, "": 2, 低: 3 }, HEFT = { 重要: 0, "": 1, 不重要: 2 };
 
 // 待办页。上面的输入框和筛选只建一次，重画时只换下面的列表，正在打的字不会丢
 export function todoPage(view) {
@@ -17,13 +16,16 @@ export function todoPage(view) {
     page = el.createDiv("ll-todopage");
     const h = page.createDiv("ll-filter");
     h.createEl("button", { text: "打开待办文件", cls: "ll-link" }).onclick = () => p.openTodoFile();
-    const add = page.createDiv("ll-todoadd"), i = add.createEl("input", { type: "text", cls: "ll-find", attr: { placeholder: "加一条待办", "aria-label": "加一条待办", enterkeyhint: "done" } });
-    const go = async () => { const v = i.value.trim(); if (!v) return i.focus(); i.value = ""; await p.addTodo({ text: v }); i.focus(); };
+    const add = page.createDiv("ll-todoadd"), i = add.createEl("input", { type: "text", cls: "ll-find", attr: { "aria-label": "加待办", enterkeyhint: "done" } });
+    const go = async () => { const v = i.value.trim(); if (!v) return i.focus(); i.value = ""; i.focus(); await p.sayTodo(v); };
     i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) go(); };
     add.createEl("button", { text: "加上", cls: "ll-btn ll-main" }).onclick = go;
-    add.createEl("button", { text: "写详细点", cls: "ll-btn" }).onclick = () => { const v = i.value; new TodoModal(p.app, { todo: null, list: p.todos(), done: (o) => { i.value = ""; p.addTodo(o); } }).open(); const t = activeDocument.querySelector(".ll-todom .ll-name"); if (t && v) { t.value = v; t.dispatchEvent(new Event("input")); } };
-    page.createDiv("ll-asks"); page.createDiv("ll-todofilter"); page.createDiv("ll-todos");
+    page.createDiv("ll-saying"); page.createDiv("ll-asks"); page.createDiv("ll-todofilter"); page.createDiv("ll-todos");
   }
+  page.querySelector(".ll-todoadd input").placeholder = p.smart() && p.token() ? "说一句，如：明天下午三点去银行" : "加一条待办";
+  const wait = page.querySelector(".ll-saying");
+  wait.empty();
+  for (const x of p.data.saying) wait.createDiv({ text: `正在整理：${x.text}`, cls: "ll-sub", attr: { role: "status" } });
   asks(page.querySelector(".ll-asks"), p);
   filters(page.querySelector(".ll-todofilter"), view);
   draw(page.querySelector(".ll-todos"), view);
@@ -42,44 +44,55 @@ function asks(el, p) {
 
 // 每一类里可以同时选好几个；一个都不选，就是这一类不限
 function filters(el, view) {
-  const p = view.plugin, f = { ...FRESH(), ...p.settings.todoFilter }, made = el.querySelector(".ll-fgroups");
+  const p = view.plugin, f = { ...FRESH(), ...p.settings.todoFilter }, open = !!p.settings.filterOpen;
   const save = () => { p.settings.todoFilter = f; p.persist(); view.refresh(); };
-  if (!made) el.createDiv("ll-fgroups");
-  const box = el.querySelector(".ll-fgroups");
-  box.empty();
-  const group = (name, key, opts, same) => {
-    const row = same || box.createDiv("ll-frow");
-    if (!same) row.createSpan({ text: name, cls: "ll-sub" });
-    const g = row.createDiv({ cls: "ll-seg", attr: { role: "group", "aria-label": `${name}，可以多选` } });
+  // 重画后焦点还给刚点的按钮，用键盘的人不用从头找
+  const at = el.contains(activeDocument.activeElement) && activeDocument.activeElement.dataset.f;
+  el.empty();
+  const top = el.createDiv("ll-ftop"), b = top.createEl("button", { cls: "ll-link ll-fopen", attr: { "aria-expanded": String(open), "data-f": "open" } });
+  b.createSpan({ text: "筛选" }); setIcon(b.createSpan("ll-ic"), open ? "chevron-up" : "chevron-down");
+  b.onclick = () => { p.settings.filterOpen = !open; p.persist(); filters(el, view); };
+  // 收起时写出正在筛什么，免得忘了还开着筛选
+  const now = [...f.status.map((k) => STATUS[k]), ...f.when, ...f.repeat.map((k) => LOOP[k]), ...f.level.map((k) => `优先级${k}`), ...f.weight];
+  if (!open) top.createSpan({ text: now.join("、") || "全部", cls: "ll-sub" });
+  if (JSON.stringify([f.status, f.when, f.level, f.weight, f.repeat]) !== JSON.stringify(Object.values(FRESH()))) top.createEl("button", { text: "恢复默认", cls: "ll-link", attr: { "data-f": "reset" } }).onclick = () => { Object.assign(f, FRESH()); save(); };
+  const back = () => { if (at) (el.querySelector(`[data-f="${at}"]`) || b).focus({ preventScroll: true }); };
+  if (!open) return back();
+  const box = el.createDiv("ll-fgroups ll-frow");
+  const group = (name, key, opts) => {
+    const g = box.createDiv({ cls: "ll-seg", attr: { role: "group", "aria-label": `${name}，可以多选` } });
     for (const [k, label] of opts) {
       const on = f[key].includes(k), b = g.createEl("button", { text: label, attr: { "aria-pressed": String(on), "data-f": `${key}-${k}` } });
       if (key === "weight") star(b, k, true); else if (key === "level") flag(b, k, true);
       b.onclick = () => { f[key] = on ? f[key].filter((x) => x !== k) : [...f[key], k]; save(); };
     }
-    return row;
   };
-  group("状态", "status", Object.entries(STATUS)); group("只看重复的", "repeat", [["yes", "重复的"]], group("时间", "when", WHEN.map((x) => [x, x]))); group("重不重要", "weight", WEIGHTS.map((x) => [x, x]), group("优先级", "level", LEVELS.map((x) => [x, x])));
-  if (JSON.stringify([f.status, f.when, f.level, f.weight, f.repeat]) !== JSON.stringify(Object.values(FRESH()))) box.createEl("button", { text: "恢复默认", cls: "ll-link" }).onclick = () => { Object.assign(f, FRESH()); save(); };
+  const same = (l) => l.map((x) => [x, x]);
+  group("状态", "status", Object.entries(STATUS)); group("时间", "when", same(WHEN)); group("是否重复", "repeat", Object.entries(LOOP)); group("优先级", "level", same(LEVELS)); group("重不重要", "weight", same(WEIGHTS));
+  back();
 }
 
 function draw(el, view) {
   const p = view.plugin, now = new Date(), all = p.todos(), f = { ...FRESH(), ...p.settings.todoFilter }, ws = (view.pageWords || "").toLowerCase().split(/\s+/).filter(Boolean);
   el.empty();
-  const hit = (t) => (!f.status.length || f.status.includes(t.status)) && (!f.when.length || f.when.includes(groupOf(t, now))) && (!f.level.length || f.level.includes(t.level)) && (!f.weight.length || f.weight.includes(t.weight)) && (!f.repeat.length || t.repeat) && ws.every((w) => `${t.text}\n${t.note}`.toLowerCase().includes(w));
+  // 循环任务的子任务跟着它一起重复，也算重复的
+  const loops = (t, n = 0) => !!t && (!!t.repeat || (n < 20 && loops(all.find((x) => x.id === t.parent), n + 1)));
+  const hit = (t) => (!f.status.length || f.status.includes(t.status)) && (!f.when.length || f.when.includes(groupOf(t, now))) && (!f.level.length || f.level.includes(t.level)) && (!f.weight.length || f.weight.includes(t.weight)) && (!f.repeat.length || f.repeat.includes(loops(t) ? "yes" : "no")) && ws.every((w) => `${t.text}\n${t.note}`.toLowerCase().includes(w));
   // 子任务符合条件时，上级也带出来，不然看不出是哪件事的
   const show = new Set(all.filter(hit).map((t) => t.id)), up = new Set();
   for (const t of all) if (below(all, t.id).some((c) => show.has(c.id))) up.add(t.id);
   const roots = all.filter((t) => (show.has(t.id) || up.has(t.id)) && !all.some((x) => x.id === t.parent));
   // 有条件的子任务按最急的那个归组
-  const kin = (t) => [t, ...below(all, t.id)].filter((x) => show.has(x.id)), key = (t) => (isOpen(t) || kin(t).some(isOpen) ? WHEN[Math.min(...kin(t).filter(isOpen).map((x) => WHEN.indexOf(groupOf(x, now))))] : "已经结束");
+  const kin = (t) => [t, ...below(all, t.id)].filter((x) => show.has(x.id)), key = (t) => { const l = kin(t), o = l.filter(isOpen); return o.length ? WHEN[Math.min(...o.map((x) => WHEN.indexOf(groupOf(x, now))))] : STATUS[l[0].status]; }; // 上级没做完、只有结束了的子任务符合条件时，按子任务归
+  const ended = (t) => kin(t).map((x) => x.closedAt).sort().at(-1);
   const when = (t) => kin(t).map(whenOf).filter(Boolean).sort()[0] || "9999";
   if (!roots.length) el.createEl("p", { text: all.length ? "没有符合条件的待办。" : "还没有待办。写日志时说到要做的事，会自动加到这里。", cls: "ll-empty" });
   // 不分标题，只按急不急排好；是什么状态看前面的方框
   const g = el.createDiv("ll-todog");
-  for (const name of [...WHEN, "已经结束"]) {
-    const list = roots.filter((t) => key(t) === name).sort((a, b) => (name === "已经结束" ? b.closedAt.localeCompare(a.closedAt) : when(a).localeCompare(when(b)) || RANK[a.level] - RANK[b.level] || HEFT[a.weight] - HEFT[b.weight]));
+  for (const name of [...WHEN, STATUS.done, STATUS.dropped]) {
+    const list = roots.filter((t) => key(t) === name).sort((a, b) => (WHEN.includes(name) ? ahead(a, b, when(a), when(b)) : ended(b).localeCompare(ended(a))));
     if (!list.length) continue;
-    const limit = name === "已经结束" && !ws.length ? 100 : Infinity;
+    const limit = !WHEN.includes(name) && !ws.length ? 100 : Infinity;
     for (const t of list.slice(0, limit)) item(g, view, t, all, show, up, now);
     if (list.length > limit) g.createEl("p", { text: `只显示最近 ${limit} 条，更早的可以搜索。`, cls: "ll-empty" });
   }
