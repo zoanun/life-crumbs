@@ -13,6 +13,15 @@ const PROP = /^(心情|标签|人物|私密|手动|资料|相关|附件)::[ \t]*
 // 图片直接显示，别的文件只放链接。附件存成“编号-原名”，显示时去掉编号
 export const isPic = (p) => /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(p);
 export const fileName = (p) => p.slice(p.lastIndexOf("/") + 1).replace(/^\d{8}-\d{6}(?:-\d+)?(?:-p\d+)?-/, "");
+// 正文里单独一行的图片
+export const picsIn = (text) => text.split("\n").map((l) => l.match(IMG)?.[1]).filter((p) => p && isPic(p));
+export const dropPics = (text, gone = () => true) => text.split("\n").filter((l) => { const p = l.match(IMG)?.[1]; return !(p && isPic(p) && gone(p)); }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+// 正文末尾的图片和以前一样放到最后，前面的留在原处
+export function splitTail(text) {
+  const ls = text.split("\n"), images = [];
+  while (ls.length) { const l = ls.at(-1), p = l.match(IMG)?.[1]; if (p && isPic(p)) images.unshift(p); else if (l.trim()) break; ls.pop(); }
+  return images.length ? { text: ls.join("\n"), images } : { text, images };
+}
 const pad = (n, w = 2) => String(n).padStart(w, "0");
 
 export const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -29,7 +38,8 @@ export function cleanTag(t) {
 }
 
 // 原文里若正好有一行长得像记录标题或编号，加反斜杠避免把文件拆乱，读取时还原
-const esc = (s) => s.split("\n").map((l) => (HEAD.test(l) || ID.test(l) || PROP.test(l) || IMG.test(l) ? "\\" + l : l)).join("\n");
+// 夹在正文中间的图片照原样写；末尾的图片行会被当成这条记录的配图，所以要加反斜杠（平时存之前已用 splitTail 挪走）
+const esc = (s) => { const ls = s.split("\n"); let end = ls.length; while (end && (!ls[end - 1].trim() || IMG.test(ls[end - 1]))) end--; return ls.map((l, i) => (HEAD.test(l) || ID.test(l) || PROP.test(l) || (i >= end && IMG.test(l)) ? "\\" + l : l)).join("\n"); };
 const unesc = (s) => s.split("\n").map((l) => (l[0] === "\\" && [HEAD, ID, PROP, IMG].some((r) => r.test(l.slice(1))) ? l.slice(1) : l)).join("\n");
 
 export function parseDay(content) {
@@ -144,6 +154,6 @@ export function moodPaint(list, angle = "90deg") {
 // 搜索：空格隔开的每个词都要出现，查原文、标签、人物和心情
 export const words = (q) => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^#/, "")).filter(Boolean))];
 export function matches(e, ws) {
-  const hay = [e.text, ...(e.files || []).map(fileName), ...(e.tags || []), ...(e.people || []), e.mood].join("\n").toLowerCase();
+  const hay = [dropPics(e.text), ...(e.files || []).map(fileName), ...(e.tags || []), ...(e.people || []), e.mood].join("\n").toLowerCase();
   return ws.length > 0 && ws.every((w) => hay.includes(w));
 }

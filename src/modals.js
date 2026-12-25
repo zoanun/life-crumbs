@@ -57,7 +57,8 @@ export class NoteModal extends Modal {
     for (const k of KINDS) kind.createEl("option", { text: k, value: k });
     const name = row.createEl("input", { type: "text", cls: "ll-name", attr: { placeholder: "名称，例如 小林", "aria-label": "名称" } });
     name.value = this.name;
-    const ok = this.contentEl.createDiv("ll-row ll-end").createEl("button", { text: "确定", cls: "mod-cta" });
+    const end = this.contentEl.createDiv("ll-row ll-end");
+    const ok = end.createEl("button", { text: "确定", cls: "mod-cta" });
     const check = () => { ok.disabled = !cleanTitle(name.value); };
     const go = () => { if (ok.disabled) return; this.close(); this.done({ kind: kind.value, title: name.value }); };
     name.oninput = check; ok.onclick = go;

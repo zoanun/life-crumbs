@@ -1,3 +1,5 @@
+import { picsIn } from "./format.js";
+
 // 后台任务：判断心情标签（analyze）和配图（image）。任务存盘，关掉 Obsidian 也不会丢
 const MIN = 60e3;
 export const IMAGE_GAP = MIN; // 两次提交生图至少隔这么久
@@ -5,7 +7,7 @@ export const MAX_IMAGE_TRIES = 3;
 
 export class Queue {
   // host: { jobs, imageDays, pace: {imageAt}（上次提交生图的时间）, ai, getEntry(job), applyAnalysis(job,r), saveImage(job,url), tags(), settings(), persist(), changed(), notify(msg) }
-  constructor(host, now = Date.now) { this.h = host; this.now = now; this.busy = { analyze: false, image: false, merge: false }; }
+  constructor(host, now = Date.now) { this.h = host; this.now = now; this.busy = { analyze: false, image: false, merge: false, agent: false }; }
 
   find(id, kind) { return this.h.jobs.find((j) => j.id === id && j.kind === kind); }
   on() { return this.h.settings?.().smart !== false; } // 智能填充的总开关
@@ -21,7 +23,7 @@ export class Queue {
   retryAll() { for (const j of this.h.jobs) j.nextAt = 0; }
 
   // 心情和配图各走一条线，配图慢不会拖住心情；每条线一次只做一个
-  async tick() { await Promise.all([this.run("analyze"), this.run("image"), this.run("merge")]); }
+  async tick() { await Promise.all([this.run("analyze"), this.run("image"), this.run("merge"), this.run("agent")]); }
 
   async run(kind) {
     if (this.busy[kind] || !this.on()) return;
@@ -62,25 +64,37 @@ export class Queue {
 
   async analyze(job, entry) {
     if (!entry.text) return this.drop(job);
-    const r = await this.h.ai.analyze(entry.text, this.h.tags(), this.h.titles?.());
+    const r = await this.h.ai.analyze(entry.text, this.h.tags(), this.h.titles?.(), this.h.todoNames?.());
     if (!this.alive(job)) return; // 等待期间原文被改过，已有新任务
     if (job.names) { await this.h.addPeople(job, r, entry.text); return this.drop(job); } // 只是回头认人名
+    // 要查资料、要加待办的，另外排一个任务；同一条日志只处理一次
+    const act = job.names || !this.h.runAgent || !this.h.canAct?.(job) ? [] : (r.act || []).filter((x) => x !== "todo" || this.h.settings().autoTodo);
+    if (act.length) {
+      this.add({ id: job.id, path: job.path, day: job.day, kind: "agent", want: act, find: r.find || "" });
+      if (act.includes("fill") || !r.note?.force) r.note = null; // 说了待办的，日志要留着
+    }
     // 纯介绍的内容搬到资料，用户明说是资料的不看开关；移回来过的（手动里有“日志”）不再搬
-    if (r.note && (r.note.force || this.h.settings().autoNote) && !entry.manual.includes("日志") && (await this.h.toNote(job, r.note, entry.text))) return this.remove(job.id);
+    if (r.note && (r.note.force || this.h.settings().autoNote) && !entry.manual.includes("日志") && (await this.h.toNote(job, r.note, entry.text))) { this.remove(job.id, "analyze"); this.remove(job.id, "image"); return; }
     await this.h.applyAnalysis(job, r, entry.text);
     this.drop(job);
     const s = this.h.settings(), day = job.day;
     // 用户确定修改后，按新内容重画；旧图留到新图画好再换
     if (job.redraw) { this.add({ id: job.id, path: job.path, day, kind: "image", prompt: r.prompt || entry.text.slice(0, 200), replace: true }); return; }
     // 直接在日志文件里改的，没有“确定”这一步，不自动配图
-    if (s.autoImage && !job.noImage && !entry.images.length && r.prompt && (this.h.imageDays[day] || 0) < s.maxImages && !this.find(job.id, "image")) {
+    if (s.autoImage && !job.noImage && !act.includes("fill") && !entry.images.length && !picsIn(entry.text).length && r.prompt && (this.h.imageDays[day] || 0) < s.maxImages && !this.find(job.id, "image")) {
       this.h.imageDays[day] = (this.h.imageDays[day] || 0) + 1;
       this.add({ id: job.id, path: job.path, day, kind: "image", prompt: r.prompt });
     }
   }
 
+  async agent(job, entry) {
+    if (!entry.text) return this.drop(job);
+    await this.h.runAgent(job, entry);
+    this.drop(job);
+  }
+
   async image(job, entry) {
-    if (entry.images.length && !job.replace) return this.drop(job);
+    if ((entry.images.length || picsIn(entry.text).length) && !job.replace) return this.drop(job);
     const free = this.h.pace.imageAt ? this.h.pace.imageAt + IMAGE_GAP : 0;
     if (!job.taskId && free > this.now()) { job.nextAt = free; return; }
     if (!job.prompt) {

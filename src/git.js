@@ -1,6 +1,7 @@
 import git from "isomorphic-git";
 import diff3Merge from "diff3";
 import { NOTE_DIR } from "./notes.js";
+import { isTodoPath, mergeTodos } from "./todos.js";
 
 // 在 Obsidian 里直接同步笔记仓库，不用切到别的应用。
 // 顺序：提交本机改动 → 拉取 → 合并 → 写入文件 → 最后才移动分支 → 推送。中途断了，下次再来不会丢东西。
@@ -75,7 +76,8 @@ export function gitHttp(request, timeout = 60e3) {
 }
 
 // 日志和资料两边都改了，就两边都留；别的文件只接受能自动合并的
-export const unionMerge = (both) => ({ contents: [base, ours, theirs], path }) => {
+export const unionMerge = (both, todos = () => false) => ({ contents: [base, ours, theirs], path }) => {
+  if (todos(path)) return { cleanMerge: true, mergedText: mergeTodos(base, ours, theirs) }; // 待办按条合并，不能两边都留
   const cut = (s) => s.match(/[^\n]*\n|[^\n]+$/g) || [], end = (s) => (s && !s.endsWith("\n") ? s + "\n" : s), keep = both(path);
   let ok = true;
   const text = diff3Merge(cut(end(ours)), cut(end(base)), cut(end(theirs))).flatMap((x) => {
@@ -159,8 +161,8 @@ export async function syncRepo({ adapter, request, token, folder = "日志", loc
     // git 库只告诉合并程序文件名，不给完整路径；先查出两边都改了哪些文件，同名的全在日志、资料里才两边都留
     const [base] = await git.findMergeBase({ ...o, oids: [from, remote] });
     const a = base ? await changes(o, base, from) : [], b = new Set(base ? await changes(o, base, remote) : []), twice = a.filter((p) => b.has(p));
-    const keep = (name) => { const l = twice.filter((p) => p.split("/").pop() === name); return l.length > 0 && l.every(both); };
-    const m = await git.merge({ ...o, ours: branch, theirs, noUpdateBranch: true, author, message: `合并同步 ${at()}`, mergeDriver: unionMerge(keep) });
+    const keep = (name) => { const l = twice.filter((p) => p.split("/").pop() === name); return l.length > 0 && l.every(both); }, todos = (name) => { const l = twice.filter((p) => p.split("/").pop() === name); return l.length > 0 && l.every(isTodoPath); };
+    const m = await git.merge({ ...o, ours: branch, theirs, noUpdateBranch: true, author, message: `合并同步 ${at()}`, mergeDriver: unionMerge(keep, todos) });
     const to = m.oid;
     if (!to || to === from) return;
     const came = await changes(o, from, to);

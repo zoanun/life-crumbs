@@ -4,6 +4,7 @@ export function badFolder(name, old, notes = "资料") {
   if (/[\\:*?"<>|#^[\]]/.test(name) || name.split("/").some((x) => !x.trim() || x !== x.trim() || x.startsWith(".") || x.endsWith("."))) return "名字里不能有 \\ : * ? \" < > | # ^ [ ] 这些符号，也不能用点开头或结尾";
   const inside = (a, b) => a.toLowerCase() === b.toLowerCase() || a.toLowerCase().startsWith(b.toLowerCase() + "/");
   if (inside(name, notes) || inside(notes, name)) return `“${notes}”文件夹是放资料的，请换一个名字`;
+  if (inside(name, "待办") || inside("待办", name)) return "“待办”文件夹是放待办的，请换一个名字";
   if (inside(name, old) || inside(old, name)) return "新旧文件夹不能一个套着另一个，也不能只改大小写";
   return "";
 }

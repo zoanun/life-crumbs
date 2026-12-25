@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, MarkdownView, Plugin, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
-import { appendEntry, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry } from "./format.js";
+import { appendEntry, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry, dropPics, picsIn, splitTail } from "./format.js";
 import { ModelBook } from "./models.js";
 import { ModelScope } from "./ai.js";
 import { Queue } from "./queue.js";
@@ -15,26 +15,32 @@ import { AutoSync } from "./autosync.js";
 import { lastSpan, sumKey, sumLines, sumPath } from "./sums.js";
 import { getRemote, gitClutter, parseRemote, setRemote, syncRepo, tidyRepo, testRemote } from "./git.js";
 import { toast } from "./toast.js";
-import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isMedia, joinNote, mentions, putRecord, shortAlias, splitNote, stripDeclare, waiting } from "./notes.js";
+import { NOTE_DIR, applyMerge, called, cleanTitle, declared, getAliases, isKin, isMedia, joinNote, mentions, putRecord, shortAlias, splitNote, stripDeclare, waiting } from "./notes.js";
 import { CaptureModal, ConfirmModal, InputModal } from "./modals.js";
+import { runAgent } from "./agent.js";
+import { lookUp, readPage, webSearch } from "./search.js";
+import { STATUS, TODO_FILE, addTodo, archiveOf, blank as blankTodo, editTodo, isOpen, isTodoPath, mergeTodos, newest, parseTodos, removeTodo, skipTodo, setStatus, split, writeTodos } from "./todos.js";
+import { TodoModal } from "./todomodal.js";
 import { SettingTab } from "./settings.js";
 
-const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, imgSize: 200, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, tools: false, secret: "" };
+const DEFAULTS = { folder: "日志", city: "", skin: "journal", openOnStart: true, smart: true, autoImage: true, maxImages: 3, weekly: true, monthly: true, yearly: true, autoNote: true, autoTodo: true, imgSize: 200, syncOnStart: true, syncAfter: true, syncTimer: true, syncEvery: 10, autoTidy: true, keepMonths: 12, rich: true, tools: false, secret: "", engine: "any" };
 const DAY_MS = 86400e3;
 export const CREDITS = "https://modelscope.cn/magicube/usage"; // 魔搭“我的魔粒”，没登录会先让登录
 const TOKEN_KEY = "life-crumbs-modelscope"; // 魔搭 token 在本机密钥存储里的名字
+const SEARCH_KEY = { any: "life-crumbs-anysearch", baidu: "life-crumbs-baidu" }; // 搜索密钥在本机密钥存储里的名字
 const GIT_KEY = "life-log-git"; // git 令牌在本机密钥存储里的名字
 
 export default class LifeLog extends Plugin {
   async onload() {
     const mine = await this.loadData(), d = mine || (await this.oldData()) || {};
-    this.data = { jobs: [], imageDays: {}, models: {}, hashes: {}, pace: {}, past: {}, undo: {}, ...d, settings: { ...DEFAULTS, ...d.settings } };
+    this.data = { jobs: [], imageDays: {}, models: {}, hashes: {}, pace: {}, past: {}, undo: {}, asks: [], acted: {}, loose: [], ...d, settings: { ...DEFAULTS, ...d.settings } };
     this.settings = this.data.settings;
     // 以前只有“显示同步按钮”一个开关，按钮和功能是一回事；现在分成两个，原来的状态带过来
     if (this.settings.gitSync === undefined && this.settings.syncButton !== undefined) { this.settings.gitSync = this.settings.syncButton; delete this.settings.syncButton; }
     if (!mine && Object.keys(d).length) await this.persist();
     this.days = new Map(); // 日期 → { path, entries, meta }
     this.sums = new Map(); // 周一日期、月份或年份 → 小结
+    this.todoFiles = new Map(); // 待办文件路径 → { head, list }
     this.notes = new Map(); // 资料文件路径 → 各段内容
     this.lock = Promise.resolve();
     this.auto = new AutoSync();
@@ -45,7 +51,8 @@ export default class LifeLog extends Plugin {
     });
     this.queue = new Queue({
       jobs: this.data.jobs, imageDays: this.data.imageDays, pace: this.data.pace, ai: this.ai,
-      settings: () => this.settings, tags: () => this.knownTags(), titles: () => this.noteTitles(), toNote: (j, n, text) => this.toNote(j, n, text), mergeNote: (j) => this.mergeNote(j), addPeople: (j, r, text) => this.addPeople(j, r, text),
+      settings: () => this.settings, tags: () => this.knownTags(), titles: () => this.noteTitles(), todoNames: () => (this.settings.autoTodo ? this.todos().filter(isOpen).slice(0, 60).map((t) => t.text) : []),
+      canAct: (j) => j.act && !this.data.acted[j.id], runAgent: (j, e) => this.runAgent(j, e), toNote: (j, n, text) => this.toNote(j, n, text), mergeNote: (j) => this.mergeNote(j), addPeople: (j, r, text) => this.addPeople(j, r, text),
       getEntry: (j) => this.readEntry(j), applyAnalysis: (j, r, text) => this.applyAnalysis(j, r, text),
       saveImage: (j, url) => this.saveImage(j, url), persist: () => this.persist(), changed: () => this.refresh(),
       notify: (m) => this.tell(m), limited: (e) => this.tellLimited(e),
@@ -58,6 +65,8 @@ export default class LifeLog extends Plugin {
     this.addRibbonIcon("book-heart", "生活日志", () => this.openHome());
     this.addCommand({ id: "home", name: "打开首页", callback: () => this.openHome() });
     this.addCommand({ id: "capture", name: "记一条", callback: () => new CaptureModal(this).open() });
+    this.addCommand({ id: "todo", name: "加一条待办", callback: () => this.newTodo() });
+    this.addCommand({ id: "todos", name: "看待办", callback: async () => { await this.openHome(); this.app.workspace.getLeavesOfType(VIEW)[0]?.view.showTodos?.(); } });
     this.addCommand({ id: "search", name: "搜索日志", callback: async () => { await this.openHome(); this.app.workspace.getLeavesOfType(VIEW)[0]?.view.find?.focus(); } });
     this.addCommand({ id: "sync", name: "同步笔记", checkCallback: (look) => { if (!this.gitOn()) return false; if (!look) this.syncNow(); return true; } });
     this.blocks = new Set();
@@ -75,12 +84,14 @@ export default class LifeLog extends Plugin {
 
     this.app.workspace.onLayoutReady(async () => {
       await this.reindex();
+      await this.moveOldTodos();
+      await this.dropLoose();
       await this.fixOldGeo();
       this.weather().catch(() => {});
       const { vault } = this.app;
       this.registerEvent(vault.on("create", (f) => { this.auto.touch(f.path); this.onFile(f); }));
       this.registerEvent(vault.on("modify", (f) => { this.auto.touch(f.path); this.onFile(f); }));
-      this.registerEvent(vault.on("delete", (f) => { this.auto.touch(f.path); this.reindexSoon(this.isNote(f.path)); }));
+      this.registerEvent(vault.on("delete", (f) => { this.auto.touch(f.path); if (isTodoPath(f.path)) { this.todoFiles.delete(f.path); this.refresh(); } else this.reindexSoon(this.isNote(f.path)); }));
       this.registerEvent(vault.on("rename", (f, old) => { this.auto.touch(f.path); this.reindexSoon(this.isNote(f.path) || this.isNote(old)); }));
       const { workspace } = this.app;
       this.registerEvent(workspace.on("file-open", () => { this.dress(); this.readFirst(); }));
@@ -156,6 +167,24 @@ export default class LifeLog extends Plugin {
     else { if (this.settings.secret === TOKEN_KEY) this.app.secretStorage.setSecret(TOKEN_KEY, ""); this.settings.secret = ""; } // 以前自己起名存的密钥可能别的插件也在用，只是不再引用
     if (v) this.queue.retryAll();
     await this.persist(); this.refresh();
+  }
+  searchKey(engine) { return this.app.secretStorage?.getSecret(SEARCH_KEY[engine])?.trim() || ""; }
+  setSearchKey(engine, v) { this.app.secretStorage.setSecret(SEARCH_KEY[engine], v); }
+  // 搜索和读网页用。老网站有的不是 UTF-8，按它写明的编码来读
+  searchOpts() {
+    return { engine: this.settings.engine, keys: { any: this.searchKey("any"), baidu: this.searchKey("baidu") }, request: async (x) => {
+      const y = await requestUrl({ ...x, throw: false }), type = Object.entries(y.headers || {}).find(([k]) => k.toLowerCase() === "content-type")?.[1] || "";
+      let text = "";
+      if (!type || /html|text|json/i.test(type)) {
+        const set = (type.match(/charset=["']?([\w-]+)/i) || new TextDecoder("latin1").decode(y.arrayBuffer.slice(0, 2048)).match(/<meta[^>]*charset=["']?([\w-]+)/i) || [])[1] || "utf-8";
+        try { text = new TextDecoder(set).decode(y.arrayBuffer); } catch { text = y.text; }
+      }
+      return { status: y.status, type, text };
+    } };
+  }
+  // 设置里的“测试”：真的搜一次
+  async testSearch() {
+    try { const { list, why } = await webSearch("苏轼", this.searchOpts()); return why ? { ok: false, text: `${why}，会先用${this.settings.engine === "baidu" ? " AnySearch " : "百度"}代替` } : list.length ? { ok: true, text: "好用" } : { ok: false, text: "没有搜到东西" }; } catch (e) { return { ok: false, text: e.message }; }
   }
   // 智能填充的总开关。关掉以后拿不到 token，任何内容都发不出去
   smart() { return this.settings.smart !== false; }
@@ -323,7 +352,7 @@ export default class LifeLog extends Plugin {
   sumFromPath(p) { return p.startsWith(normalizePath(this.settings.folder) + "/") ? sumKey(p) : null; }
 
   async reindex() {
-    this.days.clear(); this.sums.clear(); this.notes.clear();
+    this.days.clear(); this.sums.clear(); this.notes.clear(); this.todoFiles.clear();
     await Promise.all(this.app.vault.getMarkdownFiles().map((f) => this.loadDay(f)));
     if (!this.days.size && !this.moving && (await this.followFolder())) return this.reindex();
     this.refresh();
@@ -336,6 +365,7 @@ export default class LifeLog extends Plugin {
 
   async loadDay(file) {
     if (this.isNote(file.path)) { const c = await this.app.vault.cachedRead(file); this.notes.set(file.path, { ...splitNote(c), aliases: getAliases(c), at: file.stat.mtime }); return null; }
+    if (isTodoPath(file.path)) { this.todoFiles.set(file.path, parseTodos(await this.app.vault.cachedRead(file))); return null; }
     const day = this.dayFromPath(file.path), sum = !day && this.sumFromPath(file.path);
     if (!day && !sum) return null;
     const c = await this.app.vault.cachedRead(file);
@@ -352,7 +382,7 @@ export default class LifeLog extends Plugin {
     // 直接在资料属性里改了别名，停笔几秒后重新扫描
     if (was !== undefined && was !== this.notes.get(f.path)?.aliases.join("\n")) { window.clearTimeout(this.at); this.at = window.setTimeout(() => this.serial(async () => { await this.relink(); await this.recheck(f.path); }), 3000); }
     if (rec) this.noticeEdits(rec);
-    if (rec || this.sumFromPath(f.path) || this.isNote(f.path)) this.refresh();
+    if (rec || this.sumFromPath(f.path) || this.isNote(f.path) || isTodoPath(f.path)) this.refresh();
   }
   // 本机写的记录后来改了原文，停笔 30 秒后重新判断
   noticeEdits(rec) {
@@ -452,9 +482,10 @@ export default class LifeLog extends Plugin {
         const no = `${id.slice(4)}${i ? "-p" + (i + 1) : ""}`, path = f.type.startsWith("image/") ? await this.putImage(day, no, f, 1600) : await this.putFile(day, no, f);
         (isPic(path) ? images : others).push(path);
       }
-      const e = blankEntry({ id, time: timeOf(now), text: tidy(text), images, files: others, private: isPrivate, links: this.linksFor(text) });
+      const cut = splitTail(tidy(text));
+      const e = blankEntry({ id, time: timeOf(now), text: tidy(cut.text), images: [...cut.images, ...images], files: others, private: isPrivate, links: this.linksFor(text) });
       this.data.hashes[id] = hash(e.text);
-      if (e.text && !isPrivate) this.queue.add({ id, path: file.path, day, kind: "analyze" });
+      if (e.text && !isPrivate) this.queue.add({ id, path: file.path, day, kind: "analyze", act: true });
       await this.app.vault.process(file, (c) => appendEntry(c, e));
       await this.persist();
       await this.loadDay(file);
@@ -463,7 +494,8 @@ export default class LifeLog extends Plugin {
       this.weather().catch(() => {});
       return { id, path: file.path, day };
     });
-    if ((isPrivate || !this.smart()) && declared(text)) await this.fileSecret(job, tidy(text));
+    if ((isPrivate || !this.smart()) && declared(text)) await this.fileSecret(job, tidy(splitTail(tidy(text)).text));
+    await this.dropLoose(text);
     return job.id;
   }
   // 附件原样保存，保留原来的文件名
@@ -473,6 +505,23 @@ export default class LifeLog extends Plugin {
     const path = `${dir}/${no}-${cleanTitle(m[1]) || "文件"}${m[2] || ""}`;
     await this.app.vault.createBinary(path, await f.arrayBuffer());
     return path;
+  }
+  // 写日志时选的图片马上存好，正文里才看得见。读不了的格式返回 null，当附件处理
+  async stash(f) {
+    const now = new Date(), path = await this.putImage(dayOf(now), `${newId(now).slice(4)}-p`, f, 1600);
+    if (!isPic(path)) { await this.trash([path]); return null; }
+    this.data.loose.push(path);
+    await this.persist();
+    return path;
+  }
+  // 选了又去掉的、没写完就关掉的图片，没有哪条日志用到就清掉
+  async dropLoose(text = "") {
+    const all = this.data.loose;
+    if (!all.length) return;
+    const used = new Set([...picsIn(text), ...this.all().flatMap((r) => r.entries.flatMap((e) => [...e.images, ...picsIn(e.text)]))]), inNotes = [...this.notes.values()].map((n) => [n.body, ...n.records.flatMap((r) => [r.text, ...r.images])].join("\n")).join("\n");
+    this.data.loose = [];
+    await this.trash(all.filter((p) => !used.has(p) && !inNotes.includes(p)));
+    await this.persist();
   }
   async putImage(day, name, blob, max) {
     const dir = `${this.dirOf(day)}/附件`;
@@ -513,7 +562,7 @@ export default class LifeLog extends Plugin {
     let used = false;
     await this.change(job.path, job.id, (e) => {
       const photos = e.images.filter((p) => !isAI(p));
-      if (e.images.length && !job.replace) return undefined;
+      if ((e.images.length || picsIn(e.text).length) && !job.replace) return undefined;
       used = true;
       return { ...e, images: [...photos, path] };
     });
@@ -524,6 +573,87 @@ export default class LifeLog extends Plugin {
     for (const p of paths) { const f = this.app.vault.getFileByPath(p); if (f) await this.app.fileManager.trashFile(f); }
   }
 
+  // ---------- 待办 ----------
+  // 所有待办，当前的和归档的都在；几份里有同一条时留最后改过的
+  todos() { return [...newest([...this.todoFiles].sort(([a], [b]) => (a === TODO_FILE ? -1 : b === TODO_FILE ? 1 : a.localeCompare(b))).map(([f, x]) => [f, x.list])).values()].flat(); }
+  // fn(全部待办, 现在) → 改好的全部待办。改完按规则分到当前文件和各年归档，只写有变化的文件
+  changeTodos(fn) {
+    return this.serial(async () => {
+      const { vault } = this.app, now = new Date(), was = new Map();
+      for (const f of vault.getMarkdownFiles().filter((x) => isTodoPath(x.path))) { const c = await vault.read(f); was.set(f.path, c); this.todoFiles.set(f.path, parseTodos(c)); }
+      const before = this.todos(), after = fn(before, now), { keep, move } = split(after, now);
+      const want = new Map([...move].map(([y, l]) => [archiveOf(y), l]));
+      for (const p of was.keys()) if (!want.has(p)) want.set(p, []);
+      want.delete(TODO_FILE); want.set(TODO_FILE, keep); // 先写归档，再从当前文件里拿掉，中途断了也不会丢
+      for (const [p, list] of want) {
+        const head = this.todoFiles.get(p)?.head ?? (p === TODO_FILE ? "# 待办" : `# ${p.slice(-7, -3)} 年结束的待办`), old = was.get(p), text = writeTodos({ head, list });
+        if (old === undefined ? !list.length : JSON.stringify(parseTodos(old).list) === JSON.stringify(list) && list.every((t) => old.includes(`^${t.id}`))) continue;
+        let f = vault.getFileByPath(p);
+        if (!f) { await this.folder(p.slice(0, p.lastIndexOf("/"))); f = await vault.create(p, text); } else await vault.process(f, (c) => (c === old ? text : mergeTodos(old, text, c))); // 这一瞬间又被改过，就合起来
+        this.todoFiles.set(p, parseTodos(await vault.read(f)));
+      }
+      this.refresh();
+      return { before, after };
+    });
+  }
+  addTodo(o) { return this.changeTodos((l, now) => addTodo(l, o, now)); }
+  setTodo(id, status) { return this.changeTodos((l, now) => setStatus(l, id, status, now)); }
+  skipTodo(id) { return this.changeTodos((l, now) => skipTodo(l, id, now)); }
+  removeTodo(id) { return this.changeTodos((l) => removeTodo(l, id)); }
+  newTodo(parent = "") { new TodoModal(this.app, { todo: blankTodo({ parent }), list: this.todos(), done: (o) => this.addTodo(o) }).open(); }
+  editTodo(id) {
+    const todo = this.todos().find((x) => x.id === id);
+    // 状态单独改，重复的、带子任务的才会按规则走
+    if (todo) new TodoModal(this.app, { todo, list: this.todos(), done: ({ status, ...o }) => this.changeTodos((l, now) => setStatus(editTodo(l, id, o, now), id, status, now)) }).open();
+  }
+  async openTodoFile() { if (!this.app.vault.getFileByPath(TODO_FILE)) { await this.folder("待办"); await this.app.vault.create(TODO_FILE, writeTodos({ head: "# 待办", list: [] })); } return this.app.workspace.openLinkText(TODO_FILE, "", "tab"); }
+  openSource(source) { const [path, id] = source.split("#^"), day = this.dayFromPath(`${path}.md`); if (day && this.days.get(day)?.entries.some((e) => e.id === id)) this.showEntry(day, id); else new Notice("原来的日志已经不在了"); }
+  // 把几条待办变回 before 里的样子
+  undoTodos(before, ids) { return this.changeTodos((l) => { const old = new Map(before.filter((t) => ids.includes(t.id)).map((t) => [t.id, t])), left = l.filter((t) => !ids.includes(t.id) || old.has(t.id)).map((t) => old.get(t.id) || t); return [...left, ...[...old.values()].filter((t) => !left.some((x) => x.id === t.id))]; }); }
+  async answerAsk(a, id) {
+    this.data.asks = this.data.asks.filter((x) => x !== a);
+    await this.persist();
+    if (id) await this.setTodo(id, a.status); else this.refresh();
+  }
+  // 早期试用版把待办存在插件数据里，搬到文件
+  async moveOldTodos() {
+    const old = this.data.todos;
+    if (!old) return;
+    if (old.length) await this.changeTodos((l, now) => old.filter((t) => t.text && !l.some((x) => x.id === t.id)).reduce((x, t) => addTodo(x, { id: t.id, text: t.text, status: STATUS[t.status] ? t.status : "todo", plan: t.start, due: t.end, repeat: t.repeat, closedAt: t.status === "done" ? String(t.doneAt || now.toISOString()).slice(0, 16).replace("T", " ") : "" }, now), l));
+    delete this.data.todos;
+    await this.persist();
+  }
+  // 小助手处理一条日志：查资料、加待办、改待办
+  async runAgent(job, entry) {
+    const r = await runAgent({
+      text: dropPics(entry.text), want: job.want, find: job.find, now: new Date(`${job.day}T${entry.time}:00`), // “明天”从写日志那天算起
+      todos: this.todos(), titles: this.noteTitles().map((t) => t.title), source: `${job.path.slice(0, -3)}#^${job.id}`,
+      ask: (m, t) => this.ai.step(m, t),
+      search: (q, first) => lookUp(q, { ...this.searchOpts(), official: first }),
+      read: (url) => readPage(url, this.searchOpts().request),
+    });
+    const now = await this.readEntry(job);
+    if (!this.queue.alive(job) || !now || now.private || now.text !== entry.text || this.data.acted[job.id]) return; // 等的时候改过或删了
+    this.data.acted[job.id] = Date.now();
+    await this.persist();
+    if (r.ops.length) {
+      const { before, after } = await this.changeTodos((l, at) => r.ops.reduce((x, op) => op(x, at), l)), old = new Map(before.map((t) => [t.id, JSON.stringify(t)]));
+      const ids = after.filter((t) => old.get(t.id) !== JSON.stringify(t)).map((t) => t.id);
+      this.tellUndo(r.did.join("\n"), () => this.undoTodos(before, ids));
+    }
+    if (r.asks.length) { this.data.asks.push(...r.asks); new Notice("有一条日志说到了待办的进展，拿不准是哪条，到“待办”里选一下。", 8000); }
+    if (r.note) {
+      const names = new Set([...this.notes.keys()].flatMap((p) => this.namesOf(p)).map((x) => x.toLowerCase())), note = { ...r.note, aliases: r.note.aliases.filter((x) => !names.has(x.toLowerCase())) }; // 别名撞上别的资料时不要，免得把两份并到一起
+      // 整条都是这个请求才换成一行链接；还写了别的事的，日志原样留着
+      await this.toNote(job, note, entry.text, false, { text: r.note.text, keep: !r.whole || !!r.ops.length || !!r.asks.length });
+    } else if (r.sorry) new Notice(`没有填成资料：${r.sorry}`, 8000);
+  }
+  tellUndo(text, undo) {
+    const n = new Notice("", 10000), el = n.messageEl || n.noticeEl;
+    el.createDiv({ text, cls: "ll-pre" });
+    el.createEl("button", { text: "撤销" }).onclick = async () => { n.hide(); await undo(); new Notice("已撤销"); };
+  }
+
   // ---------- 资料 ----------
   isNote(p) { return p.startsWith(`${NOTE_DIR}/`) && p.endsWith(".md"); }
   noteTitles() { return [...this.notes].filter(([, l]) => l.body || waiting(l).length).map(([p, l]) => ({ title: titleOf(p), aliases: l.aliases })).slice(-80); }
@@ -532,10 +662,25 @@ export default class LifeLog extends Plugin {
   // 把别名换成正式名称，用来合并统计
   person(name) { for (const p of this.notes.keys()) if (p.startsWith(`${NOTE_DIR}/人物/`) && this.namesOf(p).includes(name)) return titleOf(p); return name; }
   // 先写进资料，再把日志里的那条换成一行链接；中途原文变了就撤回
-  toNote(job, { kind, title, aliases = [] }, text, manual) {
+  // fill：{ text 查来的内容, keep 日志原样留着 }，没有就是把日志原文存进去
+  async toNote(job, { kind, title, aliases = [], clean = "" }, text, manual, fill) {
+    let from = text;
+    // 手动存的没经过分析，存之前让魔搭整理一下；私密的不发出去，整理不成就照原话存
+    if (manual && !fill && this.token()) {
+      const e = await this.readEntry(job);
+      if (e?.text && !e.private) {
+        from = e.text;
+        const n = new Notice("正在整理…", 0);
+        try { clean = await this.ai.tidy(dropPics(stripDeclare(e.text))); } catch (x) { console.warn("[生活日志] 没整理成，照原话存", x.message); } finally { n.hide(); }
+      }
+    }
     return this.serial(async () => {
       const e = await this.readEntry(job), { vault } = this.app, name = cleanTitle(title);
       if (!e || !name || !e.text || e.note || (text !== undefined && e.text !== text) || (e.private && !manual)) return false;
+      // 称呼已经是别人的别名（比如有两个姐姐），就不再加，免得把两个人并成一份
+      const taken = aliases.map((a) => [a, isKin(a) && [...this.notes.keys()].find((p) => p.startsWith(`${NOTE_DIR}/人物/`) && titleOf(p) !== a && titleOf(p) !== name && this.namesOf(p).includes(a))]).filter(([, p]) => p);
+      if (taken.length) { aliases = aliases.filter((a) => !taken.some(([x]) => x === a)); new Notice(taken.map(([a, p]) => `“${a}”已经是${titleOf(p)}的别名，没有给${name}加上`).join("\n"), 8000); }
+      const neat = !!clean && e.text === from && !e.private;
       const dir = `${NOTE_DIR}/${kind}`, names = [name, ...aliases.map(cleanTitle).filter(Boolean)];
       // 说的是别名就存进原来那份；明说两个名字是同一个，就以更完整的名称为准并合并
       const hits = [...this.notes.keys()].filter((p) => p.startsWith(dir + "/") && this.namesOf(p).some((x) => names.some((y) => x.toLowerCase() === y.toLowerCase())));
@@ -543,11 +688,10 @@ export default class LifeLog extends Plugin {
       await this.folder(dir);
       const had = vault.getFiles().find((f) => f.path.toLowerCase() === want.toLowerCase()), file = had || (await vault.create(want, `---\n类型: ${kind}\n---\n`));
       const before = had ? await vault.read(had) : null;
-      await vault.process(file, (c) => joinNote(putRecord(splitNote(c), { day: job.day, time: e.time, id: e.id, text: stripDeclare(e.text), images: [...e.images, ...e.files], private: e.private })));
-      this.queue.remove(e.id, "image");
-      this.data.hashes[e.id] = hash("");
-      let moved = false;
-      await this.change(job.path, e.id, (x) => {
+      await vault.process(file, (c) => joinNote(putRecord(splitNote(c), { day: job.day, time: e.time, id: e.id, text: fill?.text ?? (neat ? clean : stripDeclare(e.text)), images: fill?.keep ? [] : [...(neat ? picsIn(e.text) : []), ...e.images, ...e.files], private: e.private })));
+      if (!fill?.keep) { this.queue.remove(e.id, "image"); this.data.hashes[e.id] = hash(""); }
+      let moved = !!fill?.keep;
+      if (!moved) await this.change(job.path, e.id, (x) => {
         if (x.text !== e.text) return undefined;
         moved = true;
         return { ...x, text: "", images: [], files: [], mood: "", tags: [], people: [], manual: [], links: [], note: file.path.slice(0, -3) };
@@ -556,7 +700,7 @@ export default class LifeLog extends Plugin {
       await this.loadDay(file);
       if (aliases.length) await this.unite(file, names, hits);
       // 原话留 30 天，供“移回来”用；只存在本机插件数据里
-      this.data.undo[e.id] = { path: file.path, text: e.text, images: [...e.images, ...e.files], before, after: hash(await vault.read(file)), at: Date.now() };
+      if (!fill?.keep) this.data.undo[e.id] = { path: file.path, text: e.text, images: [...e.images, ...e.files], before, after: hash(await vault.read(file)), at: Date.now() };
       this.askMerge(file.path);
       const n = await this.relink();
       await this.persist();
@@ -567,6 +711,7 @@ export default class LifeLog extends Plugin {
   }
   // 这段原文提到了哪些资料
   linksFor(text, people = []) {
+    text = dropPics(text);
     return [...this.notes.keys()].filter((p) => called(text, this.namesOf(p), isPerson(p), (n) => people.includes(n)).length).map((p) => p.slice(0, -3)).sort();
   }
   // 一份资料里提到了哪些别的资料。人物资料里出现的短别名当作指人
@@ -658,7 +803,7 @@ export default class LifeLog extends Plugin {
     for (const { rec, e } of list.slice(0, 50)) {
       const b = el.createEl("button");
       b.createSpan({ text: `${rec.day} ${e.time}`, cls: "ll-sub" });
-      b.createSpan({ text: e.text.replace(/\s+/g, " ").slice(0, 60) });
+      b.createSpan({ text: dropPics(e.text).replace(/\s+/g, " ").slice(0, 60) });
       b.onclick = () => this.showEntry(rec.day, e.id);
     }
   }
@@ -765,15 +910,20 @@ export default class LifeLog extends Plugin {
   setTags(rec, e, tags) { return this.change(rec.path, e.id, (x) => ({ ...x, tags, manual: [...new Set([...x.manual, "标签"])] })); }
   // 确定修改：文字立刻保存，心情和标签马上重新判断；image 为真时图也按新内容重画
   async confirmEdit(rec, e, value, image) {
-    const text = tidy(value);
-    if (text === e.text || (!text && !e.images.length && !e.files.length)) return;
+    const old = e.text;
+    const cut = splitTail(tidy(value)), text = tidy(cut.text);
+    if (cut.images.length) e = { ...e, images: [...cut.images, ...e.images] };
+    if ((text === e.text && !cut.images.length) || (!text && !e.images.length && !e.files.length)) return;
     this.data.hashes[e.id] = hash(text);
     this.queue.remove(e.id);
-    await this.change(rec.path, e.id, (x) => ({ ...x, text, links: this.linksFor(text, x.people), manual: declared(text) && !declared(e.text) ? x.manual.filter((m) => m !== "日志") : x.manual }));
+    await this.change(rec.path, e.id, (x) => ({ ...x, text, images: [...cut.images, ...x.images], links: this.linksFor(text, x.people), manual: declared(text) && !declared(e.text) ? x.manual.filter((m) => m !== "日志") : x.manual }));
     // 原来有生成的图就重画；没有图就按平时的规则决定配不配
-    if (text && !e.private) this.queue.add({ id: e.id, path: rec.path, day: rec.day, kind: "analyze", redraw: image && e.images.some(isAI), noImage: !image });
+    if (text && !e.private) this.queue.add({ id: e.id, path: rec.path, day: rec.day, kind: "analyze", redraw: image && e.images.some(isAI), noImage: !image, act: rec.day === dayOf(new Date()) });
+    await this.dropUnused(rec, picsIn(old), [...picsIn(text), ...cut.images]);
     await this.persist(); this.refresh(); this.queue.tick();
   }
+  // 正文里去掉的图片，文件也一起清掉
+  async dropUnused(rec, was, now) { await this.trash(was.filter((p) => !now.includes(p) && p.startsWith(`${this.dirOf(rec.day)}/附件/`) && !this.all().some((r) => r.entries.some((e) => e.images.includes(p) || picsIn(e.text).includes(p))))); }
   // 在首页点勾选框：直接写回原文，不用重新判断心情
   async tick(rec, e, n) {
     await this.change(rec.path, e.id, (x) => { const text = toggleTask(x.text, n); this.data.hashes[e.id] = hash(text); return { ...x, text }; });
@@ -782,11 +932,11 @@ export default class LifeLog extends Plugin {
   async setPrivate(rec, e, on) {
     if (on) this.queue.remove(e.id);
     await this.change(rec.path, e.id, (x) => ({ ...x, private: on }));
-    if (!on) await this.reanalyze(rec, e);
+    if (!on) await this.reanalyze(rec, e, true);
   }
-  async reanalyze(rec, e) {
+  async reanalyze(rec, e, act = false) {
     await this.change(rec.path, e.id, (x) => ({ ...x, manual: [] }));
-    this.queue.add({ id: e.id, path: rec.path, day: rec.day, kind: "analyze", noImage: true });
+    this.queue.add({ id: e.id, path: rec.path, day: rec.day, kind: "analyze", noImage: true, act });
     await this.persist(); this.refresh(); this.queue.tick();
   }
   async makeImage(rec, e) {
@@ -802,7 +952,7 @@ export default class LifeLog extends Plugin {
     this.queue.remove(e.id);
     delete this.data.hashes[e.id];
     await this.change(rec.path, e.id, () => null);
-    await this.trash([...e.images, ...e.files].filter((p) => p.startsWith(`${this.dirOf(rec.day)}/附件/`)));
+    await this.trash([...e.images, ...picsIn(e.text), ...e.files].filter((p) => p.startsWith(`${this.dirOf(rec.day)}/附件/`)));
     await this.persist();
   }
 

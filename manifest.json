@@ -1,7 +1,7 @@
 {
   "id": "life-crumbs",
   "name": "Life Crumbs",
-  "version": "1.0.20",
+  "version": "1.1.0",
   "minAppVersion": "1.11.4",
   "description": "随手记下生活碎片，自动补上心情、标签和配图，汇成一个好看的首页。Jot down moments of your day, get moods, tags and pictures filled in, and see it all on a homepage. Chinese interface.",
   "author": "zoanun",

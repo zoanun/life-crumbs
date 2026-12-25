@@ -1,4 +1,6 @@
 import { Notice, Platform, PluginSettingTab, Setting } from "obsidian";
+import { ENGINES } from "./search.js";
+import { GuideModal } from "./guides.js";
 import { ConfirmModal, ModelModal } from "./modals.js";
 import { badFolder } from "./folder.js";
 import { NOTE_DIR } from "./notes.js";
@@ -7,7 +9,6 @@ import { parseRemote } from "./git.js";
 import { SKINS } from "./view.js";
 import { addTip, closeTip } from "./tip.js";
 
-const TOKEN_URL = "https://modelscope.cn/my/myaccesstoken";
 const TABS = { base: "基本", ai: "智能填充", look: "外观", sync: "同步" };
 
 export class SettingTab extends PluginSettingTab {
@@ -76,7 +77,7 @@ export class SettingTab extends PluginSettingTab {
 
   ai(el) {
     const p = this.plugin, s = p.settings;
-    this.row(el, "智能填充", ["管这些：心情、标签、配图、人物、资料整理、小结。", "关掉后这些都停，已有的不会删。"]).addToggle((t) => t.setValue(p.smart()).onChange(async (v) => { s.smart = v; await this.save(); if (v) p.queue.retryAll(); this.display(); }));
+    this.row(el, "智能填充", ["管这些：心情、标签、配图、人物、资料整理、待办、小结。", "关掉后这些都停，已有的不会删。"]).addToggle((t) => t.setValue(p.smart()).onChange(async (v) => { s.smart = v; await this.save(); if (v) p.queue.retryAll(); this.display(); }));
     if (!p.smart()) return;
     const env = Platform.isDesktopApp && typeof process !== "undefined" && process.env?.MODELSCOPE_API_KEY;
     this.secret(el, "魔搭 token", { get: () => p.token(), set: (v) => p.setToken(v), tip: () => [
@@ -84,9 +85,10 @@ export class SettingTab extends PluginSettingTab {
       "魔粒是魔搭的免费额度，每天登录一次魔搭才会发。",
     ], describe: (d) => {
       const ok = !!p.token();
-      if (ok) { p.creditLink(d.createDiv(), "去魔搭领魔粒"); return; }
-      d.createDiv({ text: "必填，填了才能智能填充", cls: "ll-need" });
-      d.createDiv().createEl("a", { text: "去魔搭复制访问令牌（免费）", href: TOKEN_URL });
+      if (!ok) d.createDiv({ text: "必填，填了才能智能填充", cls: "ll-need" });
+      const x = d.createDiv("ll-links");
+      if (ok) p.creditLink(x, "去魔搭领魔粒");
+      this.guide(x, "modelscope");
     } });
     this.tester(el, "真的用一次看看，会花一点点魔粒。", () => p.testAI());
     this.row(el, "模型", "看看现在用的是哪个。平时不用管。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
@@ -95,6 +97,12 @@ export class SettingTab extends PluginSettingTab {
     this.row(el, "每天最多自动配图", "画图比较费魔粒，画够这么多张，当天就不再自动画了。").addSlider((x) => x.setLimits(1, 10, 1).setValue(s.maxImages).setDynamicTooltip().onChange((v) => { s.maxImages = v; this.save(); }));
     new Setting(el).setName("资料").setHeading();
     this.toggle(el, "自动整理资料", "介绍某个人、某件东西的内容，会自动收进“资料”，方便以后查。收错了，30 天内可以移回来。", "autoNote");
+    this.row(el, "搜索引擎", ["日志里写“帮我智能填充资料，内容是……”，会上网查好再存进资料。先看官网，没有官网再看别的网站。", "两个都填了密钥，一个用不了会自动换另一个。"]).addDropdown((d) => d.addOptions(ENGINES).setValue(ENGINES[s.engine] ? s.engine : "any").onChange(async (v) => { s.engine = v; await this.save(); this.display(); }));
+    const engine = ENGINES[s.engine] ? s.engine : "any", tips = { any: ["不填也能用，每天大约能查 10 次资料。", "用邮箱注册一个免费密钥填上，每天能查几百次。"], baidu: ["每天有免费次数。不填就先用 AnySearch。"] };
+    this.secret(el, `${engine === "any" ? "AnySearch " : "百度"}密钥`, { get: () => p.searchKey(engine), set: async (v) => p.setSearchKey(engine, v), tip: () => [...tips[engine], "只存在这台设备上，每台各填一次。"], describe: (d) => { if (engine === "any" && !p.searchKey(engine)) d.createDiv({ text: "可以不填，填了每天能搜更多次" }); this.guide(d.createDiv("ll-links"), engine); } });
+    this.tester(el, "真的搜一次看看。", () => p.testSearch());
+    new Setting(el).setName("待办").setHeading();
+    this.toggle(el, "自动加待办", "日志里说到要做的事，会加到待办；说做完了、不做了，也会跟着改。日志原样留着。改错了可以撤销。", "autoTodo");
     this.row(el, "小结", "帮你回顾这段时间，显示在首页。记得太少就不写，没勾智能填充的不会用到。").setHeading();
     this.toggle(el, "每周小结", "每周一写上一周的。", "weekly");
     this.toggle(el, "每月小结", "每月 1 日写上个月的。", "monthly");
@@ -164,13 +172,11 @@ export class SettingTab extends PluginSettingTab {
     this.secret(el, "git 令牌", { get: () => p.gitToken(), set: (v) => p.setGitToken(v), tip: "相当于一把钥匙，有了它才能同步。不是登录密码，只存在这台设备上。", describe: (d) => {
       const ok = p.hasGitToken();
       if (!ok) d.createDiv({ text: "必填，填了才能同步", cls: "ll-need" });
-      if (!ok) {
-        const how = { github: ["GitHub", "https://github.com/settings/tokens", "，勾上 repo"], gitee: ["Gitee", "https://gitee.com/profile/personal_access_tokens", "，要能读写仓库"], gitlab: ["GitLab", `${w?.origin}/-/user_settings/personal_access_tokens`, "，勾上 write_repository"] }[w?.kind];
-        const x = d.createDiv({ text: how ? "在 " : "在仓库所在网站的设置里新建访问令牌，要能读写仓库。" }); // 自己搭的不写出网址，免得截图时带出去
-        if (how) { x.createEl("a", { text: `${how[0]} 的令牌页面`, href: how[1] }); x.appendText(`新建${how[2]}。`); }
-      }
+      this.guide(d.createDiv("ll-links"), w?.kind || "git", w?.kind === "gitlab" ? `${w.origin}/-/user_settings/personal_access_tokens` : "");
     } });
   }
+  // “怎么申请”：点开看一步步的说明
+  guide(el, key, url) { const b = el.createEl("button", { text: "怎么申请", cls: "ll-how", attr: { type: "button" } }); b.onclick = () => new GuideModal(this.app, key, url).open(); }
   // “测试”按钮，结果写在名字下面
   tester(el, tip, run) {
     const x = this.row(el, "测试一下", tip);

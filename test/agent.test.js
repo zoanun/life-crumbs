@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { honest, runAgent } from "../src/agent.js";
+import { addTodo, blank } from "../src/todos.js";
+import { any, baidu, fit72, likeOfficial, lookUp, pageText, readPage, webSearch } from "../src/search.js";
+import { parseAnalysis } from "../src/ai.js";
+import { isKin, kinOf, polished } from "../src/notes.js";
+import { Queue } from "../src/queue.js";
+import * as F from "../src/format.js";
+
+const NOW = new Date(2026, 11, 25, 10), call = (name, a, id = name) => ({ id, type: "function", function: { name, arguments: typeof a === "string" ? a : JSON.stringify(a) } });
+// 按顺序回放魔搭的回答，记下每次发过去的内容
+const play = (...turns) => { const sent = []; return { sent, ask: async (m) => { sent.push(structuredClone(m)); const t = turns.shift(); return { role: "assistant", content: typeof t === "string" ? t : "", tool_calls: Array.isArray(t) ? t : undefined }; } }; };
+const page = { title: "Obsidian", site: "obsidian.md", url: "https://obsidian.md/", text: "Obsidian 是闭源笔记软件，2020年发布，使用 Markdown。又名黑曜石笔记" };
+const go = (o) => runAgent({ now: NOW, source: "日志/a#^log-1", search: async () => ({ list: [page], why: "" }), ...o });
+const todos = [blank({ id: "td-1", text: "写周报" }), blank({ id: "td-2", text: "写月报" })];
+
+test("查资料：先查再存，编的数字去掉，附上来源；没查就存不让过", async () => {
+  const p = play([call("save_note", { kind: "物品", title: "Obsidian", facts: ["瞎编"], used: [1], whole: true })], [call("search_web", { query: "obsidian" })], [call("save_note", { kind: "物品", title: "Obsidian", aliases: ["黑曜石笔记", "没提过"], facts: ["闭源笔记软件", "2020年发布", "有 500 万用户"], used: [1, 9], whole: true })]);
+  const r = await go({ text: "帮我智能填充资料，内容是obsidian", want: ["fill"], ask: p.ask });
+  assert.equal(r.note.title, "Obsidian"); assert.deepEqual(r.note.aliases, ["黑曜石笔记"]); assert.ok(r.whole); assert.equal(p.sent.length, 3);
+  assert.equal(r.note.text, "- 闭源笔记软件\n- 2020年发布\n- 来源：[Obsidian](https://obsidian.md/)");
+  assert.ok(honest("卖了1,000台", "共 1000 台") && !honest("卖了 20 台", "共 1000 台"));
+});
+test("查资料：搜索词已经有了，就先搜好打包成 JSON，只问魔搭一次；搜索用不了一次都不问", async () => {
+  const p = play([call("save_note", { kind: "物品", title: "Obsidian", facts: ["2020年发布"], used: [1], whole: true })]), q = [];
+  const r = await go({ text: "帮我填obsidian", want: ["fill"], find: "Obsidian 笔记软件", ask: p.ask, search: async (x, first) => { q.push(x, first); return { list: [{ ...page, official: 2, read: true }, { ...page, url: "https://a.cn/", text: "长".repeat(30000) }], why: "" }; } });
+  assert.equal(p.sent.length, 1); assert.deepEqual(q, ["Obsidian 笔记软件", true]); assert.match(r.note.text, /2020年/);
+  const j = JSON.parse(p.sent[0].at(-1).content.split("\n").slice(1).join("\n")); assert.equal(j[0].编号, 1); assert.ok(j[0].可能是官网 && j[0].正文); assert.ok(j[1].摘要.length < 24001);
+  const none = play(); assert.equal((await go({ text: "查", want: ["fill"], find: "甲", ask: none.ask, search: async () => { throw new Error("次数用完"); } })).sorry, "次数用完"); assert.equal(none.sent.length, 0);
+  assert.equal(parseAnalysis('{"moods":["平静"],"act":["fill"],"find":" 苏轼  生平 "}', "x").find, "苏轼 生平");
+});
+test("查资料：查不到、连不上、一直不用工具，都说清楚，不会没完没了", async () => {
+  assert.equal((await go({ text: "查一下甲", want: ["fill"], ...play([call("search_web", { query: "甲" })], [call("not_found", { reason: "没有可靠内容" })]) })).sorry, "没有可靠内容");
+  const dead = play([call("search_web", { query: "甲" })], "不该再问"); await go({ text: "查一下甲", want: ["fill"], ask: dead.ask, search: async () => { throw new Error("次数用完"); } }); assert.equal(dead.sent.length, 1);
+  const off = await go({ text: "查一下甲", want: ["fill"], search: async () => { throw new Error("连不上搜索服务"); }, ...play([call("search_web", { query: "甲" })], "我来说说……", "还是我来说……") }); assert.equal(off.note, null); assert.equal(off.sorry, "连不上搜索服务");
+  const p = play(...Array.from({ length: 20 }, () => [call("search_web", { query: "甲" })])); let n = 0; await go({ text: "查一下甲", want: ["fill"], ask: p.ask, search: async () => { n++; return { list: [page], why: "" }; } }); assert.equal(p.sent.length, 6); assert.equal(n, 4);
+});
+test("待办：新建带子任务和时间，记下来自哪条日志；一轮做完就不再多问", async () => {
+  const p = play([call("add_todo", { quote: "下周一交报告", text: "交报告", due: "2026-12-28", children: [{ text: "列提纲" }, { text: "写正文", due: "乱写" }] })]);
+  const r = await go({ text: "下周一交报告，先列提纲再写正文", want: ["todo"], ask: p.ask }), l = r.ops.reduce((x, op) => op(x, NOW), []);
+  assert.equal(p.sent.length, 1); assert.deepEqual(l.map((t) => [t.text, t.due, t.source]), [["交报告", "2026-12-28", "日志/a#^log-1"], ["列提纲", "", "日志/a#^log-1"], ["写正文", "", "日志/a#^log-1"]]); assert.equal(l[1].parent, l[0].id);
+});
+test("待办：加到已有的下面、改状态、改时间；原文没说的、编号不对的、重复的都不做", async () => {
+  const run = async (text, c) => { const r = await go({ text, todos, want: ["todo"], ...play([c], "无") }); return { r, l: r.ops.reduce((x, op) => op(x, NOW), todos) }; };
+  assert.equal((await run("周报还要补上数据", call("add_todo", { quote: "补上数据", text: "补数据", parent_id: "td-1" }))).l[2].parent, "td-1");
+  assert.equal((await run("周报写完了", call("set_todo", { quote: "周报写完了", id: "td-1", status: "done" }))).l[0].status, "done");
+  assert.equal((await run("月报改到周日", call("edit_todo", { quote: "月报改到周日", id: "td-2", due: "2026-12-27" }))).l[1].due, "2026-12-27");
+  for (const c of [call("add_todo", { quote: "明天去爬山", text: "爬山" }), call("set_todo", { quote: "周报写完了", id: "td-9", status: "done" }), call("add_todo", { quote: "写周报", text: "写周报。" }), call("search_web", { query: "x" }), call("add_todo", "{坏的")]) assert.equal((await run("周报写完了，写周报真累", c)).r.ops.length, 0);
+});
+test("待办：循环的只是这次不做，就跳过；不是循环的不能跳过", async () => {
+  const list = [blank({ id: "td-1", text: "跑步", plan: "2026-12-25", repeat: { every: 1, unit: "day" } }), blank({ id: "td-2", text: "写月报" })], run = (id) => go({ text: "今天不跑步了", todos: list, want: ["todo"], ...play([call("set_todo", { quote: "今天不跑步了", id, status: "skip" })], "无") });
+  const l = (await run("td-1")).ops.reduce((x, op) => op(x, NOW), list); assert.deepEqual(l.map((t) => [t.status, t.plan]), [["todo", "2026-12-26"], ["todo", ""], ["dropped", "2026-12-25"]]); assert.equal((await run("td-2")).ops.length, 0);
+});
+test("待办：分不清是哪条就让用户选，不自己猜", async () => {
+  const r = await go({ text: "报告写完了", todos, want: ["todo"], ...play([call("ask_which", { quote: "报告写完了", ids: ["td-1", "td-2", "td-x"], status: "done" })]) });
+  assert.equal(r.ops.length, 0); assert.deepEqual(r.asks, [{ quote: "报告写完了", ids: ["td-1", "td-2"], status: "done" }]);
+});
+test("排队：说了待办的日志不搬走；要查资料的不配图；同一条只处理一次；关了开关不处理", async () => {
+  const run = async (act, set = {}, can = true, note = { kind: "概念", title: "甲" }) => {
+    const did = [], jobs = [], h = { jobs, imageDays: {}, pace: {}, tags: () => [], settings: () => ({ autoImage: true, maxImages: 3, autoNote: true, autoTodo: true, ...set }), persist: async () => {}, changed() {}, notify() {}, getEntry: async () => F.blankEntry({ id: "log-1", text: "甲" }), applyAnalysis: async () => did.push("mood"), toNote: async () => { did.push("note"); return true; }, canAct: () => can, runAgent: async (j) => did.push(j.want.join()), ai: { analyze: async () => ({ act, note, prompt: "一只猫" }) } };
+    const q = new Queue(h, () => 1e9); q.add({ id: "log-1", day: "2026-12-25", kind: "analyze", act: true }); await q.run("analyze"); await q.run("agent"); return [did.join(), jobs.map((j) => j.kind).join()];
+  };
+  assert.deepEqual(await run(["todo"]), ["mood,todo", "image"]); assert.deepEqual(await run(["fill"]), ["mood,fill", ""]);
+  assert.deepEqual(await run([]), ["note", ""]); assert.deepEqual(await run(["todo"], { autoTodo: false }), ["note", ""]); assert.deepEqual(await run(["fill"], {}, false, null), ["mood", "image"]);
+  assert.deepEqual(parseAnalysis('{"moods":["平静"],"act":["todo","删库"]}', "x").act, ["todo"]);
+});
+test("搜索：百度的结果和各种出错；不好用时换 AnySearch 并说明，不用维基百科", async () => {
+  const say = (status, j) => async () => ({ status, text: JSON.stringify(j) });
+  assert.deepEqual(await baidu("甲", say(200, { references: [{ title: "<b>甲</b>", url: "https://a.cn", content: "内容", website: "某站" }, { title: "坏", url: "javascript:1", content: "x" }] }), "k"), [{ title: "甲", site: "某站", url: "https://a.cn", text: "内容" }]);
+  await assert.rejects(baidu("甲", say(429, { code: "QUOTA_USER_DAILY_FREE" }), "k"), /次数用完/); await assert.rejects(baidu("甲", say(401, { code: 216003 }), "k"), /密钥不对/);
+  assert.equal(fit72("汉".repeat(50)).length, 36);
+  const hits = { data: { results: [{ title: "旧", url: "https://zh.wikipedia.org/wiki/a", content: "x" }, { title: "内网", url: "http://192.168.1.1/", content: "x" }, { title: "Obsidian", url: "https://obsidian.md/", content: "软件" }] } };
+  const w = await webSearch("obsidian", { engine: "baidu", keys: {}, request: say(200, hits) }); assert.match(w.why, /没有填/); assert.deepEqual(w.list.map((x) => x.url), ["https://obsidian.md/"]);
+  await assert.rejects(any("甲", say(429, {})), /频繁/); await assert.rejects(any("甲", say(402, {})), /填上免费密钥/); await assert.rejects(any("甲", say(402, {}), "k"), /明早/); await assert.rejects(any("甲", say(403, {}), "k"), /密钥不对/);
+  const swap = await webSearch("甲", { engine: "any", keys: { baidu: "k" }, request: async ({ url }) => (url.includes("anysearch") ? { status: 402, text: "{}" } : { status: 200, text: JSON.stringify({ references: [{ title: "甲", url: "https://a.cn", content: "内容" }] }) }) }); assert.equal(swap.list[0].url, "https://a.cn"); assert.match(swap.why, /次数用完/);
+  await assert.rejects(webSearch("甲", { engine: "any", request: say(402, {}) }), /次数用完/);
+  let sent; await any("甲", async (x) => { sent = x.headers; return { status: 200, text: JSON.stringify(hits) }; }, "k"); assert.equal(sent.Authorization, "Bearer k"); await assert.rejects(any("甲", async () => { throw new Error("x"); }), /连不上/);
+});
+test("查资料：官网排最前并读正文，读不到就留摘要；以后几次不再专门找官网", async () => {
+  const asked = [], opened = [], r = (o) => ({ title: "", content: "摘要", ...o });
+  const request = async ({ url, body }) => {
+    if (body) { const { query } = JSON.parse(body); asked.push(query); return { status: 200, text: JSON.stringify({ data: { results: /官网/.test(query) ? [r({ title: "黑曜石官网", url: "https://obsidianso.com/" }), r({ title: "Obsidian", url: "https://obsidian.md/" })] : [r({ title: "知乎", url: "https://www.zhihu.com/1" }), r({ title: "介绍", url: "https://a.cn/1" })] } }) }; }
+    opened.push(url); return url.includes("obsidian.md") ? { status: 200, type: "text/html", text: `<main><p>${"笔记软件。".repeat(30)}</p></main>` } : { status: 403, text: "" };
+  };
+  const a = await lookUp("Obsidian 官网", { request }); assert.deepEqual(asked, ["Obsidian 官网", "Obsidian"]);
+  assert.deepEqual(a.list.map((x) => x.url), ["https://obsidian.md/", "https://obsidianso.com/", "https://www.zhihu.com/1", "https://a.cn/1"]); assert.match(a.list[0].text, /笔记软件/); assert.equal(a.list[3].text, "摘要"); assert.ok(!opened.some((u) => u.includes("zhihu")));
+  const same = "同样的内容".repeat(20), twice = await lookUp("甲", { request: async ({ body }) => (body ? { status: 200, text: JSON.stringify({ data: { results: [r({ url: "https://b.cn/", content: same }), r({ url: "https://s1.b.cn/", content: same })] } }) } : { status: 403, text: "" }) }); assert.deepEqual(twice.list.map((x) => x.url), ["https://b.cn/"]);
+  asked.length = 0; await lookUp("Obsidian", { request, official: false }); assert.deepEqual(asked, ["Obsidian"]);
+  assert.equal(likeOfficial({ title: "苏轼官网", url: "https://www.zhihu.com/2", text: "" }, "苏轼"), 0);
+});
+test("读网页：只留正文；验证页、文件、内网地址都不要", async () => {
+  const t = pageText('<head><title>x</title><meta name="description" content="一句&amp;介绍"></head><nav>菜单</nav><script>坏()</script><div>第一段&#39;s</div><p>第二段</p><p>第二段</p><footer>版权</footer>'); assert.equal(t, "一句&介绍\n第一段's\n第二段");
+  const say = (x) => async () => ({ status: 200, type: "text/html", text: "", ...x }), long = "正文".repeat(60);
+  assert.equal(await readPage("https://a.cn", say({ text: long })), long); assert.equal(await readPage("https://a.cn", say({ text: "安全验证" + long })), ""); assert.equal(await readPage("https://a.cn", say({ type: "application/pdf", text: long })), "");
+  for (const u of ["http://127.0.0.1/", "http://localhost/", "http://nas.local/", "file:///c:/a", "http://[::1]/"]) assert.equal(await readPage(u, say({ text: long })), "");
+});
+test("查资料：可以再打开一条材料读正文，数字以读到的为准", async () => {
+  const p = play([call("search_web", { query: "obsidian" })], [call("read_page", { n: 1 }), call("read_page", { n: 7 }, "b")], [call("save_note", { kind: "物品", title: "Obsidian", facts: ["支持 5 个平台"], used: [1], whole: true })]), first = [];
+  const r = await go({ text: "查一下obsidian", want: ["fill"], ask: p.ask, search: async (q, f) => { first.push(f); return { list: [{ ...page }], why: "" }; }, read: async () => "支持 5 个平台" });
+  assert.match(r.note.text, /5 个平台/); assert.deepEqual(first, [true]); assert.match(p.sent[2].at(-1).content, /没有这个编号/);
+});
+test("正文里的图片：夹在中间的留在原处，末尾的照旧；存了再读不变，也不会当成搜索内容", () => {
+  const a = "![[日志/2026/附件/1.webp]]", b = "![[日志/2026/附件/2.webp]]", text = `早上\n${a}\n晚上`, c = F.splitTail(`${text}\n${b}\n`);
+  assert.equal(c.text, text); assert.deepEqual(c.images, ["日志/2026/附件/2.webp"]);
+  const s = F.appendEntry("", F.blankEntry({ id: "log-20261225-100000", time: "10:00", ...c })), [e] = F.parseDay(s);
+  assert.equal(e.text, text); assert.deepEqual(e.images, c.images); assert.ok(s.includes(`\n${a}\n`)); assert.deepEqual(F.picsIn(e.text), ["日志/2026/附件/1.webp"]); assert.equal(F.dropPics(e.text), "早上\n晚上");
+  assert.ok(!F.matches(e, ["附件"])); assert.deepEqual(F.splitTail(a), { text: "", images: ["日志/2026/附件/1.webp"] });
+});
+test("存资料前整理成书面语：多了数字、丢了网址、删太多的都不用，照原话存", () => {
+  assert.equal(polished("小林属龙。", "小林属兔，哦不对，属龙哈"), "小林属龙。"); assert.equal(polished("生于1990年", "小林属兔"), ""); assert.equal(polished("官网可查", "看 https://a.cn/x 就行"), "");
+  assert.equal(polished("看 https://b.cn", "看官网"), ""); assert.equal(polished("短", "很长的话".repeat(30)), ""); assert.equal(polished("甲", "| a | b |"), ""); assert.equal(polished(null, "甲"), "");
+  const a = (text) => parseAnalysis(JSON.stringify({ moods: ["平静"], note: { kind: "人物", title: "小林", text } }), "小林属兔，哦不对，属龙哈").note; assert.equal(a("小林属龙。").clean, "小林属龙。"); assert.equal(a("小林 30 岁").clean, undefined);
+});
+test("家人的称呼当别名：我姐姐是谁、谁是我姐都认；别人的家人、同学同事不算", () => {
+  for (const x of ["我姐姐是林雪", "林雪是我姐", "我姐林雪，属兔", "嗯，我的姐姐叫林雪", "我姐姐的名字叫林雪"]) assert.equal(kinOf(x, "林雪"), "姐姐", x);
+  assert.equal(kinOf("我二姐是林雪", "林雪"), "二姐"); assert.equal(kinOf("林雪是我妈", "林雪"), "妈妈");
+  for (const x of ["小王的姐姐是林雪", "林雪是我大学同学", "林雪是我姐姐的同事", "今天和姐姐去找林雪"]) assert.equal(kinOf(x, "林雪"), "", x);
+  assert.ok(isKin("姐姐") && isKin("大哥") && !isKin("小林"));
+  const n = parseAnalysis('{"moods":["平静"],"note":{"kind":"人物","title":"林雪","aliases":[],"text":"林雪是我的姐姐。"}}', "我姐姐是林雪").note; assert.deepEqual([n.title, n.aliases, n.clean], ["林雪", ["姐姐"], "林雪是我的姐姐。"]);
+});

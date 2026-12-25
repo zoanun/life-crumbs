@@ -17,7 +17,9 @@ Jot down small moments of your day. Smart fill adds moods, tags, people and pict
 - **Quick capture:** write a sentence, add a few photos and save. Each day is one file, `日志/<year>/<date>.md`.
 - **Smart fill (智能填充):** the mood, tags and people are filled in for you. Entries without a photo can get a watercolor illustration. Your own text is never changed.
 - **Three homepage styles:** journal, magazine and board, with dark mode and phone layouts. Includes a mood map of the year, the last seven days, "on this day", a calendar and search.
-- **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them.
+- **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them. The wording is tidied first: filler words and self-corrections are removed. You can move a note back within 30 days to get your original text.
+- **Look things up:** write something like “帮我智能填充资料，内容是 Obsidian” in an entry and it searches the web, then saves a sourced note.
+- **To-dos:** things you say you need to do are added to a to-do list, and later entries can start, finish or drop them. Subtasks, dates, repeats, priorities and combinable filters are supported. They live in `待办/待办.md` as plain Markdown tasks and move to `待办/归档` a week after they are closed.
 - **Summaries:** written automatically every Monday for the past week, on the 1st for the past month, and on January 1 for the past year. If Obsidian isn't open that day, the summary is written the next time you open it.
 - **Fill in only what you want:** clear the 智能填充 checkbox to keep an entry exactly as you wrote it. You can fill it in later. You can also turn it off completely in the settings; the homepage then shows just your journal.
 - **Git sync (optional):** if your vault is already a Git repository, you can sync it from inside Obsidian on your phone. New entries are synced automatically.
@@ -58,8 +60,11 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 
 | Service | When | What is sent |
 |---|---|---|
-| ModelScope, `api-inference.modelscope.cn` | A token is set and the entry has 智能填充 checked | The text of the entry, your existing tags, and the names and aliases of your notes. When an entry is merged into a note, the current text of that note. For summaries, the entries of that period that had 智能填充 checked. Photos are never sent. |
+| ModelScope, `api-inference.modelscope.cn` | A token is set and the entry has 智能填充 checked | The text of the entry, your existing tags, and the names and aliases of your notes. With automatic to-dos on, also your open to-dos. When you ask it to look something up, also the web pages it found. When an entry is merged into a note, the current text of that note. For summaries, the entries of that period that had 智能填充 checked. Photos are never sent. |
 | ModelScope, `www.modelscope.cn` | Looking for available image models | Nothing from your journal |
+| AnySearch, `api.anysearch.com` | An entry asks for something to be looked up, or you press the search test button. If Baidu is chosen, only when Baidu is unavailable | The search words, and your AnySearch key if you set one |
+| Web pages found by the search, official sites first | An entry asks for something to be looked up | Nothing from your journal; it only opens the page |
+| Baidu, `qianfan.baidubce.com` | A Baidu key is set, and either Baidu is the chosen search engine or AnySearch is unavailable; same occasions as above | The search words and your Baidu key |
 | Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
 | Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |
 | Your own Git server | **git 同步** is turned on: at startup, about a minute after you stop writing, at the interval you choose, and when you sync manually | The files Git tracks in your vault |

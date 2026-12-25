@@ -335,3 +335,59 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-tools.ll-shut{display:none}.ll-comp.ll-comp .ll-up[aria-expanded=true]{color:var(--accent);border-color:var(--accent)}
 .ll-hint.ll-hint .ll-link{display:inline;width:auto;height:auto;min-height:0;padding:0;border:0;box-shadow:none;background:transparent;color:var(--accent);font-size:inherit;text-decoration:underline}
 .ll-ok{color:var(--text-success);font-weight:600}
+/* 手机顶栏加上“待办”按钮 */
+.is-phone .lifelog.lifelog.lifelog .ll-bar .ll-btn{padding:4px 8px;font-size:13px}
+/* 上传菜单、联网找资料、待办 */
+/* 待办 */
+.ll-off.ll-off{display:none}
+.lifelog.lifelog .ll-btn,.ll-comp.ll-comp .ll-btn{white-space:nowrap}
+.ll-todoadd{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.ll-todoadd .ll-btn{flex:none}.lifelog.lifelog .ll-todoadd .ll-find{flex:1 1 150px;order:0}
+.lifelog.lifelog .ll-todoadd .ll-find,.lifelog.lifelog .ll-todofilter .ll-find{padding:7px 12px}
+.ll-todofilter{margin-bottom:20px}.lifelog.lifelog .ll-todofilter .ll-find{width:100%;margin-bottom:10px}
+.ll-fgroups{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:13px}
+.ll-frow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}.ll-frow>.ll-sub{flex:none;width:3.6em}
+.lifelog.lifelog .ll-frow button{height:auto;min-height:30px;margin:0;border-radius:0;box-shadow:none;font-size:13px;white-space:nowrap}
+.lifelog.lifelog .ll-frow button+button{border-left:1px solid var(--line)}.lifelog.lifelog .ll-frow button[aria-pressed=true]+button[aria-pressed=true]{border-left-color:color-mix(in srgb,var(--accent-ink) 40%,transparent)}
+.is-phone .lifelog.lifelog .ll-frow button{min-height:36px}
+@container (max-width:400px){.lifelog.lifelog .ll-frow button{padding:4px 9px}}
+.ll-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lifelog.lifelog .ll-chips button,.ll-modal .ll-chips button{height:auto;min-height:0;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:transparent;box-shadow:none;color:var(--ink);font-size:13px;line-height:1.6}
+.lifelog.lifelog .ll-chips button[aria-pressed=true],.ll-modal .ll-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.ll-ask{background:var(--card);border:1px solid var(--accent);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}.ll-ask .ll-chips{margin-top:8px}
+.ll-todog{display:grid;gap:8px;margin-bottom:22px}
+.ll-todog>.ll-todo{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px}
+.ll-todoline{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.lifelog.lifelog .ll-todocheck{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-top:3px;border:1.5px solid var(--sub);border-radius:6px;background:transparent;color:var(--accent)}.ll-todocheck svg{width:13px;height:13px;stroke-width:3}
+.ll-todocheck[data-s=doing]::after{content:"";width:6px;height:6px;border-radius:50%;background:#3fa055}
+.lifelog.lifelog .ll-todocheck.late{border-color:var(--text-error);background:color-mix(in srgb,var(--text-error) 14%,transparent);color:var(--text-error);font-size:14px;font-weight:800;line-height:1}
+.lifelog.lifelog .ll-todocheck[data-s=done]{border-color:#3f8f4f;background:#3f8f4f;color:#fff}
+.lifelog.lifelog .ll-todocheck[data-s=dropped]{border-color:#8c8c8c;background:#8c8c8c;color:#fff}
+.lifelog.lifelog .ll-todobody{flex:1;min-width:0;display:block;text-align:left;background:transparent;border:0}
+.ll-todotext{display:block;overflow-wrap:anywhere}.ll-todo.finished>.ll-todoline .ll-todotext{text-decoration:line-through;color:var(--sub)}.ll-todo.dim>.ll-todoline{opacity:.6}
+.ll-ic{display:inline-flex;align-items:center;vertical-align:-2px;margin-right:4px}.ll-ic svg{width:13px;height:13px}
+.ll-star{color:var(--sub)}.ll-star.on{color:#d99a00}.ll-star.on svg{fill:currentColor}.ll-flag svg{fill:currentColor}.ll-flag.l0{color:#e5342f}.ll-flag.l1{color:#e08a00}.ll-flag.l2{color:#4b8fd6}
+.ll-todometa>span:not(.ll-late) .k-play{color:#3f8f4f}.ll-todometa>span:not(.ll-late) .k-calendar{color:#4b8fd6}.ll-todometa>span:not(.ll-late) .k-alarm-clock{color:#d97a00}.ll-todometa .k-repeat{color:#8a63d2}
+.ll-todotext :is(.ll-star,.ll-flag){margin:0 5px 0 0}.ll-todotext :is(.ll-star,.ll-flag) svg{width:15px;height:15px}
+.lifelog.lifelog .ll-frow button[aria-pressed=true] :is(.ll-star,.ll-flag){color:inherit}
+.ll-todometa{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--sub);font-size:13px}.ll-todometa .ll-late{color:var(--text-error)}.ll-todometa .st{color:var(--accent)}
+.ll-todonote{display:block;white-space:pre-line;color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+.lifelog.lifelog .ll-todoline .ll-more{margin:0 -6px 0 0;padding:6px}
+.ll-todosub{display:grid;gap:8px;margin:8px 0 0 30px}
+.ll-w.todo .ll-todoline{margin-bottom:8px}
+.ll-todom .ll-todor{margin-bottom:10px}.ll-todom .ll-todor.top{align-items:flex-start}.ll-todom .ll-todol{flex:0 0 3.2em;color:var(--sub);font-size:14px}.ll-todom textarea{flex:1;min-width:0}.ll-todom .ll-num{width:4.6em}.ll-todom .ll-todor .dropdown{min-width:0;max-width:100%}.ll-todom .ll-todor.up{flex-wrap:nowrap}.ll-todom .ll-todor.up .dropdown{flex:1}
+.is-phone .ll-todom .ll-todor{gap:8px}.is-phone .ll-todom .ll-num{width:3.4em;padding:0 6px;text-align:center}
+.ll-pre{white-space:pre-line;margin-bottom:8px}
+.ll-text .image-embed img{display:block;max-width:100%;max-height:calc(var(--ll-img,200px)*1.6);border-radius:var(--r);cursor:zoom-in;margin:.4em 0}
+.ll-text .image-embed{display:block;line-height:0}.ll-text .image-embed+br,.ll-text br:has(+.image-embed){display:none}
+.ll-todom input:is([type=date],[type=time]){height:var(--input-height);padding:0 8px;border:1px solid var(--line);border-radius:var(--input-radius);background:var(--background-primary);color:var(--ink);font:inherit;font-size:14px}.ll-todom input:disabled{opacity:.5}
+.ll-comp .ll-rich .image-embed img{max-height:180px;width:auto;border-radius:6px}
+/* 怎么申请 */
+.ll-links{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.ll-how.ll-how.ll-how{width:auto;height:auto;min-height:0;padding:0;border:0;border-radius:2px;box-shadow:none;background:transparent;color:var(--text-accent);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;position:relative}
+.is-phone .ll-how::before{content:"";position:absolute;inset:-10px -6px}
+.ll-guide ol{margin:0;padding-left:1.6em}.ll-guide li{margin:0 0 10px;line-height:1.7}
+.ll-gnote{margin:14px 0;padding:10px 14px;border-radius:8px;background:var(--background-secondary);color:var(--text-muted);font-size:var(--font-ui-small);line-height:1.7}.ll-gnote div+div{margin-top:4px}
+.ll-guide.ll-guide .ll-gopen{display:inline-flex;align-items:center;min-height:var(--input-height);padding:4px 14px;border-radius:var(--button-radius);background:var(--interactive-accent);color:var(--text-on-accent);text-decoration:none}
+.is-phone .ll-guide .ll-gopen,.is-phone .ll-guide .ll-end button{min-height:44px}
+/* 很窄的窗口：待办弹窗里一行放得下 */
+@media (max-width:370px){.ll-todom .ll-todor{gap:6px;font-size:13px}.ll-todom.ll-todom .ll-todor select,.ll-todom.ll-todom .ll-todor input{min-width:0;padding-left:8px;font-size:13px}.ll-todom.ll-todom .ll-todor input[type=date]{flex:0 1 122px;width:122px}.ll-todom.ll-todom .ll-todor input[type=time]{flex:0 1 76px;width:76px}}

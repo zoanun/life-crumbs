@@ -1,4 +1,4 @@
-import { fileName, isPic } from "./format.js";
+import { fileName, isPic, picsIn } from "./format.js";
 
 // 资料：把纯介绍性的记录存成 资料/类别/名称.md，一条一段，同名的往后加
 export const KINDS = ["人物", "物品", "概念"];
@@ -79,7 +79,7 @@ export function putRecord(n, r) {
 const grams = (s) => { const t = s.replace(/[\s，。、；：！？,.;:!?\-—()（）“”"']/g, ""); return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)); };
 // 套用 AI 的合并结果。旧正文里没被新内容或冲突日志覆盖到的句子补回来，免得悄悄丢失
 export function applyMerge(n, { facts, conflicts }) {
-  const used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => r.images.map(embed))])];
+  const used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => [...picsIn(r.text), ...r.images].map(embed))])];
   const have = new Set(grams([...facts, ...conflicts.map((c) => `${c.what}${c.old}`)].join("|")));
   const lost = n.body.split("\n").filter((l) => l.trim() && !IMG.test(l)).flatMap((l) => l.replace(/^\s*[-*] /, "").match(/[^。；！？]*[。；！？]|[^。；！？]+$/g) || []).map((x) => x.trim().replace(/[。；]$/, "")).filter((x) => { const g = grams(x); return g.length > 1 && g.filter((y) => have.has(y)).length / g.length < 0.4; });
   return {
@@ -94,4 +94,30 @@ export function getAliases(content) {
   if (!m) return [];
   const raw = m[2] ? m[2].split("\n").map((l) => l.replace(/^\s*- /, "")) : m[1].replace(/^\[|\]$/g, "").split(",");
   return [...new Set(raw.map((x) => x.trim().replace(/^(["'])(.*)\1$/, "$2")).filter(Boolean))];
+}
+
+// ---------- 整理成书面语 ----------
+export const STYLE = "用简洁、正式的书面语。去掉“嗯、那个、就是说、哈、吧、啊、呢”这类语气词和口头禅；说错又改口的，只写最后改定的说法，不写改口的过程。意思、名称、数字照原文，数字的写法也不变，不补充、不评价";
+// 事实里的数字必须在材料里出现过，不然就是编的
+export const honest = (fact, material) => (fact.match(/\d+(?:[.,]\d+)*/g) || []).every((n) => material.replace(/,/g, "").includes(n.replace(/,/g, "")));
+const URLS = /https?:\/\/[^\s)\]}>"']+/g;
+// 太长、有代码或表格的不整理，免得弄坏
+export const canPolish = (raw) => raw.length <= 3000 && !/```|^\s*\|/m.test(raw);
+// 整理后的能不能用：没有多出数字，网址一个不少，也没删得太多。不能用就返回空，照原话存
+export function polished(clean, raw) {
+  const c = typeof clean === "string" ? clean.trim() : "";
+  if (!c || !canPolish(raw) || !honest(c, raw) || (raw.match(URLS) || []).some((u) => !c.includes(u)) || (c.match(URLS) || []).some((u) => !raw.includes(u))) return "";
+  return c.length > raw.length * 1.3 + 20 || (raw.length > 60 && c.length < raw.length * 0.3) ? "" : c;
+}
+
+// ---------- 家人的称呼 ----------
+// “我姐姐是林雪”“林雪是我姐”：称呼也算别名。同学、同事、老师这类可以有很多个，不算
+const HOME = "[大二三四五小]?(?:姐姐?|哥哥?|弟弟?|妹妹?|舅舅?|姑姑?|姨妈?|叔叔?)|爸爸?|妈妈?|父亲|母亲|爷爷|奶奶|外公|外婆|姥姥|姥爷|伯伯|伯父|伯母|舅妈|婶婶|姑父|姨父|老公|老婆|丈夫|妻子|爱人|对象|男朋友|女朋友|儿子|女儿|嫂子|姐夫|妹夫|弟媳|公公|婆婆|岳父|岳母|侄子|侄女|外甥女?";
+const FULL = new RegExp(`^(?:${HOME})$`);
+export const isKin = (x) => FULL.test(x);
+const whole = (x) => (/^[姐哥弟妹爸妈舅姑叔]$/.test(x) ? x + x : x);
+export function kinOf(text, name) {
+  const n = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = text.match(new RegExp(`(?:^|[^\\u4e00-\\u9fa5a-zA-Z]|是|，)我(?:的|们)?(${HOME})(?:的)?(?:名字|大名|全名|真名)?(?:就是|是|叫做?|名叫|，|,|：|:)?\\s*${n}`)) || text.match(new RegExp(`${n}(?:就)?是我(?:的)?(?:亲)?(${HOME})(?![\\u4e00-\\u9fa5])`));
+  return m ? whole(m[1]) : "";
 }

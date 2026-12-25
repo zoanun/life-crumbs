@@ -3,6 +3,7 @@ import { lastSpan, spanOf } from "./sums.js";
 import { MOODS, blankEntry, cleanTag, dayMoods, dayOf, fileName, matches, moodPaint, moodsOf, timeOf, words } from "./format.js";
 import { composer } from "./composer.js";
 import { CaptureModal, ConfirmModal, InputModal, MoodModal, NoteModal } from "./modals.js";
+import { todoPage, todoWidget } from "./todoview.js";
 import { isAI } from "./main.js";
 import { iconOf } from "./weather.js";
 import { Lightbox } from "./lightbox.js";
@@ -65,7 +66,9 @@ export class HomeView extends ItemView {
     this.seg = bar.createDiv("ll-seg");
     for (const [k, name] of Object.entries(SKINS)) this.seg.createEl("button", { text: name, attr: { "data-s": k } }).onclick = () => { this.plugin.settings.skin = k; this.plugin.persist(); this.plugin.dress(); this.refresh(); };
     this.nb = bar.createEl("button", { text: "资料", cls: "ll-btn" });
-    this.nb.onclick = () => { this.shelf = !this.shelf; this.filter = null; this.find.value = ""; this.refresh(); };
+    this.nb.onclick = () => { this.shelf = !this.shelf; this.todoPage = false; this.filter = null; this.find.value = ""; this.refresh(); };
+    this.tb = bar.createEl("button", { text: "待办", cls: "ll-btn" });
+    this.tb.onclick = () => { this.todoPage = !this.todoPage; this.shelf = false; this.filter = null; this.find.value = ""; this.refresh(); };
     this.sb = bar.createEl("button", { cls: "ll-btn ll-sync", attr: { "aria-label": "同步笔记" } });
     setIcon(this.sb.createSpan(), "refresh-cw"); this.sb.createSpan({ text: "同步" });
     this.sb.onclick = () => this.plugin.syncNow();
@@ -76,7 +79,7 @@ export class HomeView extends ItemView {
     this.left = grid.createDiv("ll-left"); this.side = grid.createDiv("ll-side");
     const fab = el.createEl("button", { cls: "ll-fab", attr: { "aria-label": "记一条" } });
     setIcon(fab, "plus");
-    fab.onclick = () => new CaptureModal(this.plugin, () => this.go(null)).open();
+    fab.onclick = () => this.todoPage ? this.plugin.newTodo() : new CaptureModal(this.plugin, () => this.go(null)).open();
     this.ro = new ResizeObserver(() => this.lay());
     this.registerDomEvent(el, "click", (e) => {
       if (this.cal) this.closeCal();
@@ -101,9 +104,11 @@ export class HomeView extends ItemView {
     this.md?.unload(); this.md = new Component(); this.md.load();
     this.contentEl.toggleClass("ll-past", day !== today);
     if (this.cal) this.stale = true; else this.header(day, today, rec);
-    this.contentEl.toggleClass("ll-shelf", !!this.shelf);
+    this.contentEl.toggleClass("ll-shelf", !!this.shelf || !!this.todoPage);
     this.nb.setAttribute("aria-pressed", !!this.shelf);
-    if (this.shelf) this.notesPage(); else this.stream(day, today, rec);
+    this.tb.setAttribute("aria-pressed", !!this.todoPage);
+    this.contentEl.querySelector(".ll-fab").setAttribute("aria-label", this.todoPage ? "加一条待办" : "记一条");
+    if (this.todoPage) { this.ro.disconnect(); this.st = null; todoPage(this); } else if (this.shelf) this.notesPage(); else this.stream(day, today, rec);
     this.widgets(day, today);
     this.lay();
   }
@@ -189,7 +194,7 @@ export class HomeView extends ItemView {
     window.clearTimeout(this.ft);
     const ws = words(q);
     if (!ws.length && this.filter?.key !== "search") return;
-    this.shelf = false;
+    this.shelf = false; this.todoPage = false;
     this.filter = ws.length ? { key: "search", value: q.trim(), words: ws } : null;
     this.refresh();
     this.contentEl.querySelector(".ll-scroll").scrollTop = 0;
@@ -215,9 +220,11 @@ export class HomeView extends ItemView {
     }
     if (!el.querySelector(".ll-books")) el.createEl("p", { text: "介绍某个人、某件东西的内容，会收在这里。", cls: "ll-empty" });
   }
+  showTodos() { this.closeCal(); this.todoPage = true; this.shelf = false; this.filter = null; this.find.value = ""; this.refresh(); this.contentEl.querySelector(".ll-scroll").scrollTop = 0; }
   // 跳到某天的某一条，并闪一下
   showEntry(day, id) {
     this.shelf = false;
+    this.todoPage = false;
     this.find.value = "";
     this.go(day);
     window.setTimeout(() => { const c = this.st?.querySelector(`[data-id="${id}"]`); if (c) { c.scrollIntoView({ block: "center" }); c.addClass("flash"); window.setTimeout(() => c.removeClass("flash"), 1800); } }, 150);
@@ -240,7 +247,7 @@ export class HomeView extends ItemView {
     this.filter = null; this.back = null; this.find.value = ""; this.refresh();
     if (at != null) this.contentEl.querySelector(".ll-scroll").scrollTop = at;
   }
-  go(day) { this.closeCal(); this.shelf = false; this.day = day === dayOf(new Date()) ? null : day; this.filter = null; this.refresh(); this.contentEl.querySelector(".ll-scroll").scrollTop = 0; }
+  go(day) { this.closeCal(); this.shelf = false; this.todoPage = false; this.day = day === dayOf(new Date()) ? null : day; this.filter = null; this.refresh(); this.contentEl.querySelector(".ll-scroll").scrollTop = 0; }
 
   stream(day, today, rec) {
     const el = this.left, f = this.filter;
@@ -327,6 +334,8 @@ export class HomeView extends ItemView {
     if (e.text) {
       const t = x.createDiv("ll-text"), ws = this.filter?.words;
       MarkdownRenderer.render(this.app, e.text, t, rec.path, this.md).then(() => { linkUp(t, e.links, p); t.querySelectorAll("input.task-list-item-checkbox").forEach((b, n) => { b.disabled = !e.id; b.onclick = (ev) => { ev.stopPropagation(); p.tick(rec, e, n); }; }); if (ws) mark(t, ws); });
+      // 夹在正文里的图片，点一下放大
+      t.addEventListener("click", (ev) => { const all = [...t.querySelectorAll(".image-embed img")], n = all.indexOf(ev.target); if (n >= 0) { ev.stopPropagation(); new Lightbox(this.app, all.map((x) => x.src), n).open(); } });
     }
     if (e.files.length) {
       const f = x.createDiv("ll-files");
@@ -340,6 +349,10 @@ export class HomeView extends ItemView {
     if (p.smart()) for (const t of e.tags) this.picker(g.createEl("button", { text: `#${t}`, cls: "ll-link" }), "tags", t);
     const src = art ? (art.taskId ? "配图中…" : "配图排队中") : "";
     if (src) g.createSpan({ text: src, cls: "ll-src", attr: art?.error ? { title: art.error } : {} });
+    const todo = on && p.queue.find(e.id, "agent");
+    if (todo) g.createSpan({ text: todo.want.includes("fill") ? "正在查资料…" : "正在整理待办…", cls: "ll-src", attr: todo.error ? { title: todo.error } : {} });
+    const mine = e.id ? p.todos().filter((x) => x.source.endsWith(`#^${e.id}`)) : [];
+    if (mine.length) g.createEl("button", { text: `待办 ${mine.filter((x) => x.status === "done").length}/${mine.length}`, cls: "ll-link", attr: { "aria-label": `这条日志加了 ${mine.length} 条待办，去看看` } }).onclick = () => this.showTodos();
     if (!g.childElementCount) g.remove();
   }
 
@@ -368,6 +381,7 @@ export class HomeView extends ItemView {
     const el = this.side, p = this.plugin;
     el.empty();
     const box = (title, cls = "") => { const w = el.createDiv(`ll-w ${cls}`); w.createEl("h2", { text: title }); return w; };
+    if (!this.todoPage) todoWidget(box, this);
     // 心情、小结、人物都是智能填充给的，关掉就不显示
     // 还一条都没有时不摆空图表
     if (p.smart() && p.all().some((r) => r.entries.length)) {
