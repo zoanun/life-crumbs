@@ -67,7 +67,7 @@ export default class LifeLog extends Plugin {
     this.addCommand({ id: "capture", name: "记一条", callback: () => new CaptureModal(this).open() });
     this.addCommand({ id: "todo", name: "加一条待办", callback: () => this.newTodo() });
     this.addCommand({ id: "todos", name: "看待办", callback: async () => { await this.openHome(); this.app.workspace.getLeavesOfType(VIEW)[0]?.view.showTodos?.(); } });
-    this.addCommand({ id: "search", name: "搜索日志", callback: async () => { await this.openHome(); this.app.workspace.getLeavesOfType(VIEW)[0]?.view.find?.focus(); } });
+    this.addCommand({ id: "search", name: "搜索日志", callback: async () => { await this.openHome(); const v = this.app.workspace.getLeavesOfType(VIEW)[0]?.view; if (!v?.find) return; if (v.shelf || v.todoPage) { v.shelf = v.todoPage = false; v.refresh(); } v.find.focus(); } });
     this.addCommand({ id: "sync", name: "同步笔记", checkCallback: (look) => { if (!this.gitOn()) return false; if (!look) this.syncNow(); return true; } });
     this.blocks = new Set();
     this.registerMarkdownCodeBlockProcessor("life-log", (_src, el, ctx) => {
@@ -137,7 +137,7 @@ export default class LifeLog extends Plugin {
     if (this.gitOn() && this.hasGitToken() && navigator.onLine && !(Platform.isMobile && activeDocument.hidden)) {
       const { syncAfter, syncTimer, syncEvery } = this.settings;
       if (syncAfter && this.auto.due({ jobs: this.pending() })) this.syncNow(true);
-      else if (syncTimer && this.auto.look({ minutes: syncEvery, wait: syncAfter })) this.syncNow(true, true);
+      else if (syncTimer && this.auto.look({ minutes: syncEvery, wait: syncAfter })) this.syncNow(true);
     }
     const d = dayOf(new Date());
     if (d !== this.today) { this.today = d; this.refresh(); this.summaries(); }
@@ -270,20 +270,25 @@ export default class LifeLog extends Plugin {
   // 在 Obsidian 里直接同步，屏幕下方显示进度
   // 记完自动上传：git 同步开着、填了令牌、没关掉开关
   canAuto() { return this.gitOn() && this.settings.syncAfter && this.hasGitToken(); }
-  // quiet：定时查看，没有新内容就什么都不显示
-  async syncNow(auto, quiet) {
-    if (this.syncing || !this.gitOn()) return;
+  // auto：打开时、记完、定时的自动同步，不弹进度，按钮也不转；只有手动点的才显示（loud）
+  async syncNow(auto) {
+    if (!this.gitOn()) return;
+    if (this.syncing) {
+      // 后台正悄悄忙着时点了按钮：正在同步就把进度亮出来，正在整理就排在后面
+      if (!auto && !this.loud) { this.loud = true; this.syncNext = this.syncing === "tidy"; this.box().busy(this.step || "正在同步"); this.refresh(); }
+      return;
+    }
     const token = this.app.secretStorage?.getSecret(GIT_KEY);
     if (!token) return this.askGitToken();
-    this.syncing = true; this.refresh();
-    const t = this.box();
+    this.syncing = "sync"; this.loud = !auto; this.step = ""; if (this.loud) this.refresh();
+    const t = this.box(), was = this.auto.error;
     let ok = false;
     const began = Date.now();
     this.auto.begin();
     try {
-      const r = await syncRepo({ adapter: this.app.vault.adapter, request: requestUrl, token, win: Platform.isWin, folder: normalizePath(this.settings.folder), lock: (f) => this.serial(f), say: (x) => quiet || t.busy(x), message: Platform.isMobile ? "手机同步" : "电脑同步" });
+      const r = await syncRepo({ adapter: this.app.vault.adapter, request: requestUrl, token, win: Platform.isWin, folder: normalizePath(this.settings.folder), lock: (f) => this.serial(f), say: (x) => { this.step = x; if (this.loud) t.busy(x); }, message: Platform.isMobile ? "手机同步" : "电脑同步" });
       const what = [r.sent && `传上去 ${r.sent} 个文件`, r.got && `收到 ${r.got} 个文件`].filter(Boolean).join("，"), left = this.pending();
-      if (!quiet || what) t.done(`同步完成${what ? "，" + what : "，没有新内容"}${left ? (this.canAuto() ? "。还有内容在智能填充，好了会自动再传" : "。还有内容在智能填充，好了再同步一次") : ""}`);
+      if (this.loud) t.done(`同步完成${what ? "，" + what : "，没有新内容"}${left ? (this.canAuto() ? "。还有内容在智能填充，好了会自动再传" : "。还有内容在智能填充，好了再同步一次") : ""}`);
       ok = true;
       this.auto.done(r.files); this.data.syncedAt = began; this.persist();
       if (r.got) this.reindexSoon(false);
@@ -291,37 +296,43 @@ export default class LifeLog extends Plugin {
     } catch (e) {
       this.auto.fail(e);
       if (!e.kind || e.kind === "network") console.error("[生活日志] 同步", e.why || e); // 技术原因留在控制台，界面上只说要不要动手
-      if (!quiet) t.fail(`${e.message}${e.kind === "network" ? `，笔记都在，${this.canAuto() || this.settings.syncTimer ? "稍后会自动再试" : "过会儿再同步一次"}` : ""}`, auto ? 5000 : 12000);
-      if (e.kind === "token" && !auto) this.askGitToken();
-    } finally { this.syncing = false; this.refresh(); this.checkSync(); }
-    if (ok) window.setTimeout(() => this.checkGit().catch((e) => console.warn("[生活日志] 检查 .git", e.message)), 4000);
+      // 自动同步没成也不出声；只有要人动手的（令牌、冲突、仓库）说一次，同样的话不重复
+      if (this.loud || (["token", "conflict", "repo"].includes(e.kind) && e.message !== was)) t.fail(`${e.message}${e.kind === "network" ? `，笔记都在，${this.canAuto() || this.settings.syncTimer ? "稍后会自动再试" : "过会儿再同步一次"}` : ""}`);
+      if (e.kind === "token" && this.loud) this.askGitToken();
+    } finally { auto = !this.loud; this.syncing = this.loud = false; this.refresh(); this.checkSync(); }
+    if (ok) window.setTimeout(() => this.checkGit(auto).catch((e) => console.warn("[生活日志] 检查 .git", e.message)), 4000);
   }
   // 每次同步后数一下 .git 里的小文件，多了就自动整理；关掉自动的话只提醒，点“以后再说”三天内不再提
-  async checkGit() {
+  async checkGit(auto) {
     if (this.syncing || Date.now() < (this.data.tidyNext || 0)) return;
     const c = await gitClutter(this.app.vault.adapter);
     if (!c?.need || this.syncing) return;
     if (this.settings.autoTidy) return this.tidyGit(true);
+    if (auto) return; // 自动同步后不弹出来问，等手动同步时再问
     this.box().ask(`.git 里攒了 ${c.count} 个小文件，整理一下，同步会快一些。现有的笔记和图片都不会删${this.keepMonths() ? `，只清掉手机上 ${this.keepMonths()} 个月以前的旧版本` : ""}。`, [["以后再说", () => { this.data.tidyNext = Date.now() + 3 * DAY_MS; this.persist(); }], ["整理", () => this.tidyGit()]]);
   }
   // 只有手机会清旧历史，电脑和服务器一直留着全部
   keepMonths() { return Platform.isMobile ? Number(this.settings.keepMonths) || 0 : 0; }
   async tidyGit(auto) {
     if (this.syncing) { new Notice("正在同步，稍等再整理"); return; }
-    this.syncing = true; this.refresh();
+    this.syncing = "tidy"; this.loud = !auto; this.step = "正在整理，好了就同步"; if (this.loud) this.refresh();
     const t = this.box();
     try {
-      t.busy("正在检查");
-      const r = await tidyRepo({ adapter: this.app.vault.adapter, months: this.keepMonths(), say: (x) => t.busy(x) });
+      if (!auto) t.busy("正在检查");
+      const r = await tidyRepo({ adapter: this.app.vault.adapter, months: this.keepMonths(), say: (x) => auto || t.busy(x) });
       const mb = r.freed / 1048576;
       if (auto && (await gitClutter(this.app.vault.adapter))?.need) { this.data.tidyNext = Date.now() + DAY_MS; this.persist(); } // 没整理干净也别每次同步都重来
-      t.done(r.after < r.before || r.cut ? `整理好了，小文件从 ${r.before} 个变成 ${r.after} 个${r.cut ? `，清掉了 ${this.keepMonths()} 个月以前的旧版本${mb >= 0.1 ? `，腾出 ${mb.toFixed(1)} MB` : ""}` : ""}` : "已经很整齐，不用整理");
+      if (!auto) t.done(r.after < r.before || r.cut ? `整理好了，小文件从 ${r.before} 个变成 ${r.after} 个${r.cut ? `，清掉了 ${this.keepMonths()} 个月以前的旧版本${mb >= 0.1 ? `，腾出 ${mb.toFixed(1)} MB` : ""}` : ""}` : "已经很整齐，不用整理");
     } catch (e) {
       if (!e.kind) console.error("[生活日志] 整理", e);
       // 自动整理没成：别的程序正在同步就下次再说，其他原因隔一天再试
-      if (auto && e.kind === "busy") t.remove();
-      else { t.fail(e.message, auto ? 5000 : 12000); if (auto) { this.data.tidyNext = Date.now() + DAY_MS; this.persist(); } }
-    } finally { this.syncing = false; this.refresh(); }
+      if (!auto) t.fail(e.message);
+      else if (e.kind !== "busy") { this.data.tidyNext = Date.now() + DAY_MS; this.persist(); }
+    } finally {
+      const next = this.syncNext;
+      this.syncing = this.loud = this.syncNext = false; this.refresh();
+      if (next) this.syncNow();
+    }
   }
   persist() {
     const old = dayOf(new Date(Date.now() - 14 * DAY_MS));

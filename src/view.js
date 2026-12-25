@@ -4,6 +4,7 @@ import { picsIn, layout, fullText, MOODS, blankEntry, cleanTag, dayMoods, dayOf,
 import { composer } from "./composer.js";
 import { CaptureModal, ConfirmModal, InputModal, MoodModal, NoteModal } from "./modals.js";
 import { todoPage, todoWidget } from "./todoview.js";
+import { noteSide, todoSide } from "./side.js";
 import { isAI } from "./main.js";
 import { iconOf } from "./weather.js";
 import { Lightbox } from "./lightbox.js";
@@ -29,7 +30,7 @@ function swap(el, re, make, skip) {
 }
 
 // 给搜到的词加底色
-function mark(el, ws) {
+export function mark(el, ws) {
   const re = new RegExp([...ws].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
   swap(el, re, (s) => createEl("mark", { text: s, cls: "ll-mark" }));
 }
@@ -65,10 +66,9 @@ export class HomeView extends ItemView {
     find.onkeydown = (e) => { if (e.isComposing) return; if (e.key === "Escape" && find.value) { e.stopPropagation(); find.value = ""; this.search(""); } else if (e.key === "Enter") this.search(find.value); };
     this.seg = bar.createDiv("ll-seg");
     for (const [k, name] of Object.entries(SKINS)) this.seg.createEl("button", { text: name, attr: { "data-s": k } }).onclick = () => { this.plugin.settings.skin = k; this.plugin.persist(); this.plugin.dress(); this.refresh(); };
-    this.nb = bar.createEl("button", { text: "资料", cls: "ll-btn" });
-    this.nb.onclick = () => { this.shelf = !this.shelf; this.todoPage = false; this.filter = null; this.find.value = ""; this.refresh(); };
-    this.tb = bar.createEl("button", { text: "待办", cls: "ll-btn" });
-    this.tb.onclick = () => { this.todoPage = !this.todoPage; this.shelf = false; this.filter = null; this.find.value = ""; this.refresh(); };
+    // 日志、资料、待办三页来回切换。回到日志时停在刚才看的那一天
+    this.tabs = bar.createDiv({ cls: "ll-seg ll-pages", attr: { role: "group", "aria-label": "看哪一页" } });
+    for (const [k, name] of [["log", "日志"], ["notes", "资料"], ["todos", "待办"]]) this.tabs.createEl("button", { text: name, attr: { "data-p": k } }).onclick = () => { this.closeCal(); this.shelf = k === "notes"; this.todoPage = k === "todos"; this.filter = null; this.find.value = ""; this.refresh(); };
     this.sb = bar.createEl("button", { cls: "ll-btn ll-sync", attr: { "aria-label": "同步笔记" } });
     setIcon(this.sb.createSpan(), "refresh-cw"); this.sb.createSpan({ text: "同步" });
     this.sb.onclick = () => this.plugin.syncNow();
@@ -96,17 +96,20 @@ export class HomeView extends ItemView {
     this.contentEl.dataset.skin = SKINS[p.settings.skin] ? p.settings.skin : "journal";
     this.seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === this.contentEl.dataset.skin));
     this.comp.say(); this.comp.sync();
-    this.sb.toggleClass("ll-off", !p.showSync()); this.sb.toggleClass("on", !!p.syncing); this.sb.disabled = !!p.syncing;
+    this.sb.toggleClass("ll-off", !p.showSync()); this.sb.toggleClass("on", !!p.loud); this.sb.disabled = !!p.loud;
     if (!p.smart() && this.filter && this.filter.key !== "search") this.filter = null;
     const sf = this.filter?.key === "search";
     this.contentEl.toggleClass("ll-searching", sf);
-    if (!sf && this.find.ownerDocument.activeElement !== this.find) this.find.value = "";
+    // 搜索框跟着当前页走：在哪页就搜哪页，换页就清空
+    const page = this.todoPage ? "todos" : this.shelf ? "notes" : "log", hint = { log: "搜索日志", notes: "搜索资料", todos: "搜索待办" }[page];
+    if (page !== this.page) { this.page = page; this.pageWords = ""; this.noteKind = ""; if (!sf) this.find.value = ""; }
+    this.find.placeholder = hint; this.find.setAttribute("aria-label", hint);
+    if (!sf && this.find.ownerDocument.activeElement !== this.find) this.find.value = this.pageWords;
     this.md?.unload(); this.md = new Component(); this.md.load();
     this.contentEl.toggleClass("ll-past", day !== today);
     if (this.cal) this.stale = true; else this.header(day, today, rec);
     this.contentEl.toggleClass("ll-shelf", !!this.shelf || !!this.todoPage);
-    this.nb.setAttribute("aria-pressed", !!this.shelf);
-    this.tb.setAttribute("aria-pressed", !!this.todoPage);
+    this.tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === page)));
     this.contentEl.querySelector(".ll-fab").setAttribute("aria-label", this.todoPage ? "加一条待办" : "记一条");
     if (this.todoPage) { this.ro.disconnect(); this.st = null; todoPage(this); } else if (this.shelf) this.notesPage(); else this.stream(day, today, rec);
     this.widgets(day, today);
@@ -192,9 +195,9 @@ export class HomeView extends ItemView {
   }
   search(q) {
     window.clearTimeout(this.ft);
+    if (this.shelf || this.todoPage) { this.pageWords = q; if (this.shelf) this.notesPage(); else todoPage(this); return; }
     const ws = words(q);
     if (!ws.length && this.filter?.key !== "search") return;
-    this.shelf = false; this.todoPage = false;
     this.filter = ws.length ? { key: "search", value: q.trim(), words: ws } : null;
     this.refresh();
     this.contentEl.querySelector(".ll-scroll").scrollTop = 0;
@@ -204,21 +207,27 @@ export class HomeView extends ItemView {
     const el = this.left, groups = new Map(KINDS.map((k) => [k, []]));
     el.empty(); this.ro.disconnect(); this.st = null;
     for (const [path, l] of this.plugin.notes) { const k = path.split("/")[1]; if (path.split("/").length > 2) groups.set(k, [...(groups.get(k) || []), { path, l }]); }
-    const h = el.createDiv("ll-filter");
-    h.createEl("button", { text: "返回日志", cls: "ll-link" }).onclick = () => { this.shelf = false; this.refresh(); };
-    for (const [k, list] of groups) {
+    const ws = words(this.pageWords || ""), plain = (l) => [l.body.replace(/^- /gm, "").replace(/!\[\[[^\]]+\]\]|\[\[[^\]|]*\/附件\/[^\]|]+\|([^\]]*)\]\]/g, "$1"), ...l.records.map((x) => x.text)].join(" ").replace(/\s+/g, " ").trim();
+    // 名称、别名、类别、内容里都有这些词才算
+    const hit = (k, { path, l }) => { const hay = [k, path.slice(path.lastIndexOf("/") + 1, -3), ...l.aliases, plain(l)].join("\n").toLowerCase(); return ws.every((w) => hay.includes(w)); };
+    for (const [k, all] of groups) {
+      if (this.noteKind && k !== this.noteKind) continue;
+      const list = all.filter((x) => hit(k, x));
       if (!list.length) continue;
       el.createEl("h2", { text: k, cls: "ll-sec" });
       const g = el.createDiv("ll-books");
       for (const { path, l } of list.sort((a, b) => a.path.localeCompare(b.path, "zh"))) {
         const b = g.createEl("button", { cls: "ll-e ll-book" }), n = this.plugin.related(path).length;
         b.createEl("strong", { text: path.slice(path.lastIndexOf("/") + 1, -3) });
-        b.createSpan({ text: [l.body.replace(/^- /gm, "").replace(/!\[\[[^\]]+\]\]|\[\[[^\]|]*\/附件\/[^\]|]+\|([^\]]*)\]\]/g, "$1"), ...l.records.map((x) => x.text)].join(" ").replace(/\s+/g, " ").slice(0, 60) });
+        // 搜到的词在后面时，从它附近开始显示，看得出为什么搜到
+        const text = plain(l), at = Math.min(...ws.map((w) => text.toLowerCase().indexOf(w)).filter((x) => x >= 0)), from = at > 45 && at < Infinity ? at - 20 : 0;
+        b.createSpan({ text: (from ? "…" : "") + text.slice(from, from + 60) });
         b.createSpan({ text: [l.aliases.length ? `又叫 ${l.aliases.join("、")}` : "", n ? `${n} 条日志提到` : "", waiting(l).length ? "正在合并" : ""].filter(Boolean).join("，"), cls: "ll-sub" });
+        if (ws.length) mark(b, ws);
         b.onclick = () => this.plugin.openNote(path);
       }
     }
-    if (!el.querySelector(".ll-books")) el.createEl("p", { text: "介绍某个人、某件东西的内容，会收在这里。", cls: "ll-empty" });
+    if (!el.querySelector(".ll-books")) el.createEl("p", { text: ws.length ? "没有找到，换个词试试。" : "介绍某个人、某件东西的内容，会收在这里。", cls: "ll-empty" });
   }
   showTodos() { this.closeCal(); this.todoPage = true; this.shelf = false; this.filter = null; this.find.value = ""; this.refresh(); this.contentEl.querySelector(".ll-scroll").scrollTop = 0; }
   // 跳到某天的某一条，并闪一下
@@ -384,7 +393,9 @@ export class HomeView extends ItemView {
     const el = this.side, p = this.plugin;
     el.empty();
     const box = (title, cls = "") => { const w = el.createDiv(`ll-w ${cls}`); w.createEl("h2", { text: title }); return w; };
-    if (!this.todoPage) todoWidget(box, this);
+    // 资料和待办页只放自己的，不放心情、小结这些日志的内容
+    if (this.shelf || this.todoPage) { (this.shelf ? noteSide : todoSide)(box, this); this.contentEl.toggleClass("ll-noside", !el.childElementCount); return; }
+    todoWidget(box, this);
     // 心情、小结、人物都是智能填充给的，关掉就不显示
     // 还一条都没有时不摆空图表
     if (p.smart() && p.all().some((r) => r.entries.length)) {

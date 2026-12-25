@@ -1,6 +1,7 @@
 import { Menu, setIcon } from "obsidian";
 import { ConfirmModal } from "./modals.js";
 import { TodoModal } from "./todomodal.js";
+import { mark } from "./view.js";
 import { LEVELS, STATUS, WEIGHTS, below, childrenOf, groupOf, isLate, isOpen, soon, timesOf, whenOf } from "./todos.js";
 
 const WHEN = ["过期了", "今天", "以后", "没定时间"];
@@ -15,7 +16,6 @@ export function todoPage(view) {
     el.empty();
     page = el.createDiv("ll-todopage");
     const h = page.createDiv("ll-filter");
-    h.createEl("button", { text: "返回日志", cls: "ll-link" }).onclick = () => { view.todoPage = false; view.refresh(); };
     h.createEl("button", { text: "打开待办文件", cls: "ll-link" }).onclick = () => p.openTodoFile();
     const add = page.createDiv("ll-todoadd"), i = add.createEl("input", { type: "text", cls: "ll-find", attr: { placeholder: "加一条待办", "aria-label": "加一条待办", enterkeyhint: "done" } });
     const go = async () => { const v = i.value.trim(); if (!v) return i.focus(); i.value = ""; await p.addTodo({ text: v }); i.focus(); };
@@ -42,13 +42,9 @@ function asks(el, p) {
 
 // 每一类里可以同时选好几个；一个都不选，就是这一类不限
 function filters(el, view) {
-  const p = view.plugin, f = { ...FRESH(), ...p.settings.todoFilter }, words = el.querySelector("input");
-  const save = () => { p.settings.todoFilter = f; p.persist(); todoPage(view); };
-  if (!words) {
-    const s = el.createEl("input", { type: "search", cls: "ll-find", attr: { placeholder: "搜索待办", "aria-label": "搜索待办", enterkeyhint: "search" } });
-    s.addEventListener("input", () => { view.todoWords = s.value; draw(el.parentElement.querySelector(".ll-todos"), view); });
-    el.createDiv("ll-fgroups");
-  }
+  const p = view.plugin, f = { ...FRESH(), ...p.settings.todoFilter }, made = el.querySelector(".ll-fgroups");
+  const save = () => { p.settings.todoFilter = f; p.persist(); view.refresh(); };
+  if (!made) el.createDiv("ll-fgroups");
   const box = el.querySelector(".ll-fgroups");
   box.empty();
   const group = (name, key, opts, same) => {
@@ -67,7 +63,7 @@ function filters(el, view) {
 }
 
 function draw(el, view) {
-  const p = view.plugin, now = new Date(), all = p.todos(), f = { ...FRESH(), ...p.settings.todoFilter }, ws = (view.todoWords || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const p = view.plugin, now = new Date(), all = p.todos(), f = { ...FRESH(), ...p.settings.todoFilter }, ws = (view.pageWords || "").toLowerCase().split(/\s+/).filter(Boolean);
   el.empty();
   const hit = (t) => (!f.status.length || f.status.includes(t.status)) && (!f.when.length || f.when.includes(groupOf(t, now))) && (!f.level.length || f.level.includes(t.level)) && (!f.weight.length || f.weight.includes(t.weight)) && (!f.repeat.length || t.repeat) && ws.every((w) => `${t.text}\n${t.note}`.toLowerCase().includes(w));
   // 子任务符合条件时，上级也带出来，不然看不出是哪件事的
@@ -108,18 +104,32 @@ const title = (el, t) => { const x = el.createSpan("ll-todotext"); flag(x, t.lev
 // 图标加内容，图标的意思只念给读屏的人听
 function fact(el, text, pic, name, late) { const x = el.createSpan({ cls: late ? "ll-late" : "" }); icon(x, pic, `k-${pic}`); x.createSpan({ text: name, cls: "ll-sr" }); x.appendText(text); }
 // 前面的方框。样子就是状态：空的未做，红色叹号过期，绿点进行中（过期的是红框），打勾完成，横线废弃
-function check(line, t, now) {
+function check(line, t, now, p) {
   const late = isLate(t, now), b = line.createEl("button", { cls: "ll-todocheck", attr: { role: "checkbox", "aria-checked": String(t.status === "done"), "aria-label": `${t.text}，${STATUS[t.status]}${late ? "，过期了" : ""}` } });
   b.dataset.s = t.status; b.toggleClass("late", late);
   const icon = { done: "check", dropped: "minus" }[t.status];
   if (icon) setIcon(b, icon); else if (late && t.status !== "doing") b.createSpan({ text: "!", attr: { "aria-hidden": "true" } });
+  // 右键（手机上长按）直接换状态。图标和列表里的方框一个样，现在的状态加底色
+  b.oncontextmenu = (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    const m = new Menu().setUseNativeMenu(false), loop = t.repeat && isOpen(t);
+    for (const [k, pic] of [["todo", "square"], ["doing", "circle-dot"], ["done", "check"], ["dropped", "circle-minus"]]) {
+      if (k === "dropped" && loop) m.addItem((i) => i.setTitle("跳过这次").setIcon("skip-forward").onClick(() => p.skipTodo(t.id)));
+      m.addItem((i) => { i.setTitle(loop && k === "done" ? "这次做完了" : loop && k === "dropped" ? "整个不做了，废弃" : STATUS[k]).setIcon(pic).onClick(() => { if (k !== t.status) p.setTodo(t.id, k); });
+        // iconEl、dom 没有公开，拿不到就用上面的普通图标
+        if (i.iconEl) { i.iconEl.empty(); const x = i.iconEl.createSpan({ cls: "ll-mk", attr: { "data-s": k } }); if (k === "done" || k === "dropped") setIcon(x, k === "done" ? "check" : "minus"); }
+        if (k === t.status) i.dom?.addClass("ll-cur");
+      });
+    }
+    m.showAtMouseEvent(ev);
+  };
   return b;
 }
 
 function item(el, view, t, all, show, up, now) {
   const p = view.plugin, kids = childrenOf(all, t.id), c = el.createDiv(`ll-todo ${isOpen(t) ? "" : "finished"} ${show.has(t.id) ? "" : "dim"}`), line = c.createDiv("ll-todoline");
   c.dataset.id = t.id; c.dataset.status = t.status;
-  const box = check(line, t, now);
+  const box = check(line, t, now, p);
   box.onclick = () => p.setTodo(t.id, isOpen(t) ? "done" : "todo");
   const b = line.createEl("button", { cls: "ll-todobody", attr: { "aria-label": `修改 ${t.text}` } });
   b.onclick = () => p.editTodo(t.id);
@@ -129,6 +139,9 @@ function item(el, view, t, all, show, up, now) {
   if (kids.length) add(`${kids.filter((k) => k.status === "done").length}/${kids.filter((k) => k.status !== "dropped").length}`, "list-checks", "子任务");
   if (!meta.childElementCount) meta.remove();
   if (t.note) b.createSpan({ text: t.note, cls: "ll-todonote" });
+  // 搜到的词标出来：只搜任务名和备注，日期那行不标
+  const ws = (view.pageWords || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (ws.length && show.has(t.id)) b.querySelectorAll(":scope > .ll-todotext, :scope > .ll-todonote").forEach((x) => mark(x, ws));
   const more = line.createEl("button", { cls: "ll-more", attr: { "aria-label": "更多" } });
   setIcon(more, "more-horizontal");
   more.onclick = (ev) => {
@@ -155,7 +168,7 @@ export function todoWidget(box, view) {
   if (!list.length) return;
   const w = box("近三天的待办", "todo");
   for (const t of list.slice(0, most)) {
-    const r = w.createDiv("ll-todoline"), c = check(r, t, now);
+    const r = w.createDiv("ll-todoline"), c = check(r, t, now, p);
     c.onclick = () => p.setTodo(t.id, "done");
     const b = r.createEl("button", { cls: "ll-todobody" });
     title(b, t);

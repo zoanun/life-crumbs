@@ -25,7 +25,10 @@
 .lifelog.lifelog .ll-seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .lifelog.lifelog .ll-btn,.ll-comp.ll-comp .ll-btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 13px}
 .lifelog.lifelog .ll-btn.ll-main,.ll-comp.ll-comp .ll-btn.ll-main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.lifelog.lifelog .ll-link{background:transparent;border:0;padding:0;color:var(--accent)}.lifelog.lifelog .ll-link:hover{text-decoration:underline}
+.lifelog.lifelog .ll-link{background:transparent;border:0;padding:0;color:var(--accent)}
+/* 悬停：淡淡的圆角底色。用阴影往外扩一点，文字不会跟着挪；手机没有悬停，不加 */
+.lifelog.lifelog .ll-link{text-decoration:none;border-radius:4px;transition:background-color .12s,box-shadow .12s}
+@media (hover:hover){.lifelog.lifelog :is(.ll-link:not([aria-pressed=true],.ll-ref),.ll-siderow):hover{--tint:color-mix(in srgb,var(--accent) 13%,transparent);background:var(--tint);box-shadow:0 0 0 4px var(--tint);text-decoration:none}}
 .lifelog.lifelog .ll-link[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:0 7px}
 .lifelog.lifelog .ll-unf{display:inline-flex;align-items:center;gap:5px;color:var(--accent);border-color:var(--accent)}.ll-unf span{display:inline-flex}.ll-unf svg{width:14px;height:14px}
 .ll-sub{color:var(--sub);font-size:13px}.ll-warn{color:var(--text-error)}
@@ -313,7 +316,7 @@ textarea[hidden][hidden][hidden][hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.notice .ll-nlink.ll-nlink{animation:none}}
 .ll-secret.ll-secret .setting-item-description a{color:var(--text-accent);text-decoration:underline;font-weight:600}
 /* 手机顶栏只留搜索、资料、同步，排成一行；风格在设置里选 */
-.is-phone .lifelog.lifelog.lifelog .ll-bar .ll-seg{display:none}
+.is-phone .lifelog.lifelog.lifelog .ll-bar .ll-seg:not(.ll-pages){display:none}
 .is-phone .lifelog.lifelog.lifelog .ll-bar{flex-wrap:nowrap}.is-phone .lifelog.lifelog.lifelog .ll-find{order:0;flex:1 1 0}.is-phone .lifelog.lifelog.lifelog .ll-sync{order:0}
 .ll-comp.ll-comp label.ll-off{display:none}
 .ll-tabs.ll-tabs .ll-dot1::after{content:"";display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:var(--text-error);vertical-align:super}
@@ -342,8 +345,8 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-off.ll-off{display:none}
 .lifelog.lifelog .ll-btn,.ll-comp.ll-comp .ll-btn{white-space:nowrap}
 .ll-todoadd{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.ll-todoadd .ll-btn{flex:none}.lifelog.lifelog .ll-todoadd .ll-find{flex:1 1 150px;order:0}
-.lifelog.lifelog .ll-todoadd .ll-find,.lifelog.lifelog .ll-todofilter .ll-find{padding:7px 12px}
-.ll-todofilter{margin-bottom:20px}.lifelog.lifelog .ll-todofilter .ll-find{width:100%;margin-bottom:10px}
+.lifelog.lifelog .ll-todoadd .ll-find{padding:7px 12px}
+.ll-todofilter{margin-bottom:20px}
 .ll-fgroups{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:13px}
 .ll-frow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}.ll-frow>.ll-sub{flex:none;width:3.6em}
 .lifelog.lifelog .ll-frow button{height:auto;min-height:30px;margin:0;border-radius:0;box-shadow:none;font-size:13px;white-space:nowrap}
@@ -395,3 +398,17 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-typing .mobile-toolbar{display:none}
 .is-phone .modal.ll-modal{margin-bottom:var(--keyboard-height,0px);max-height:calc(100vh - var(--keyboard-height,0px) - var(--safe-area-inset-top,0px) - 16px)}
 .is-phone .modal.ll-modal :is(.ll-rich,.ll-comp textarea){max-height:max(96px,calc(100vh - var(--keyboard-height,0px) - var(--safe-area-inset-top,0px) - 260px));overflow-y:auto}
+/* 日志、资料、待办 */
+.lifelog.lifelog .ll-pages{flex:none}.lifelog.lifelog .ll-pages button{white-space:nowrap}
+.is-phone .lifelog.lifelog.lifelog .ll-pages button{padding:4px 8px;font-size:13px}
+@container (max-width:340px){.is-phone .ll-sync span:last-child{display:none}}
+/* 右键换状态的菜单：和列表里的方框一个样 */
+.ll-mk{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:18px;height:18px;border:1.5px solid var(--text-muted);border-radius:5px;color:#fff}.menu .ll-mk svg{width:12px;height:12px;stroke-width:3;color:#fff}
+.ll-mk[data-s=doing]::after{content:"";width:6px;height:6px;border-radius:50%;background:#3fa055}
+.ll-mk[data-s=done]{border-color:#3f8f4f;background:#3f8f4f}.ll-mk[data-s=dropped]{border-color:#8c8c8c;background:#8c8c8c}
+.menu .menu-item.ll-cur{background:var(--background-modifier-hover);font-weight:600}
+/* 资料页、待办页的右栏 */
+.lifelog.lifelog .ll-siderow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;height:auto;min-height:0;padding:4px 0;margin:2px 0;border:0;border-radius:4px;box-shadow:none;background:transparent;color:var(--ink);font-size:14px;text-align:left;white-space:normal}
+.ll-siderow>span:first-child{min-width:0;overflow-wrap:anywhere}.ll-siderow>.ll-sub{flex:none;max-width:62%;font-size:12px;text-align:right}
+.lifelog.lifelog .ll-ppl .ll-link.ll-red:not([aria-pressed=true]){color:var(--text-error)}
+.is-phone .lifelog.lifelog .ll-siderow{min-height:40px}
