@@ -38,6 +38,11 @@ export function cleanTag(t) {
 }
 
 // 原文里若正好有一行长得像记录标题或编号，加反斜杠避免把文件拆乱，读取时还原
+// 写日志时插在正文里的图片，文件名以 -p 结尾（见 main.js 的 stash）。写在最后的那几张存在 images 里，显示和修改时要放回正文末尾，不当封面
+const placed = (p) => /-p(?:-\d+)?\.[a-z0-9]+$/i.test(p);
+export const tailPics = (e) => (e.text ? e.images.filter(placed) : []);
+export const covers = (e) => e.images.filter((p) => !tailPics(e).includes(p));
+export const fullText = (e) => [e.text, ...tailPics(e).map((p) => `![[${p}]]`)].join("\n");
 // 夹在正文中间的图片照原样写；末尾的图片行会被当成这条记录的配图，所以要加反斜杠（平时存之前已用 splitTail 挪走）
 const esc = (s) => { const ls = s.split("\n"); let end = ls.length; while (end && (!ls[end - 1].trim() || IMG.test(ls[end - 1]))) end--; return ls.map((l, i) => (HEAD.test(l) || ID.test(l) || PROP.test(l) || (i >= end && IMG.test(l)) ? "\\" + l : l)).join("\n"); };
 const unesc = (s) => s.split("\n").map((l) => (l[0] === "\\" && [HEAD, ID, PROP, IMG].some((r) => r.test(l.slice(1))) ? l.slice(1) : l)).join("\n");

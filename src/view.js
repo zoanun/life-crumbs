@@ -1,6 +1,6 @@
 import { Component, ItemView, MarkdownRenderer, Menu, Notice, setIcon } from "obsidian";
 import { lastSpan, spanOf } from "./sums.js";
-import { MOODS, blankEntry, cleanTag, dayMoods, dayOf, fileName, matches, moodPaint, moodsOf, timeOf, words } from "./format.js";
+import { covers, fullText, MOODS, blankEntry, cleanTag, dayMoods, dayOf, fileName, matches, moodPaint, moodsOf, timeOf, words } from "./format.js";
 import { composer } from "./composer.js";
 import { CaptureModal, ConfirmModal, InputModal, MoodModal, NoteModal } from "./modals.js";
 import { todoPage, todoWidget } from "./todoview.js";
@@ -274,7 +274,7 @@ export class HomeView extends ItemView {
     }
     this.st = el.createDiv("ll-stream");
     if (!list.length && !f) this.st.createEl("p", { text: day === today ? "写一句刚刚发生的事，就从这里开始。" : "这天没有记录。", cls: "ll-empty" });
-    const lead = Math.max(0, list.findIndex(({ rec: r, e }) => e.images.some((x) => this.src(x, r.path)))); // 杂志风格的头条
+    const lead = Math.max(0, list.findIndex(({ rec: r, e }) => covers(e).some((x) => this.src(x, r.path)))); // 杂志风格的头条
     list.forEach(({ rec: r, e, from }, i) => (e.note ? this.stub(r, e) : this.card(r, e, i === lead, !!f, from)));
     this.ro.observe(this.st);
     for (const c of this.st.children) this.ro.observe(c);
@@ -302,7 +302,7 @@ export class HomeView extends ItemView {
     const p = this.plugin, c = this.st.createEl("article", { cls: "ll-e" });
     if (lead) c.addClass("lead");
     if (e.id) c.dataset.id = e.id;
-    const pics = e.images.map((x) => [x, this.src(x, rec.path)]).filter((x) => x[1]);
+    const pics = covers(e).map((x) => [x, this.src(x, rec.path)]).filter((x) => x[1]);
     if (pics.length) {
       c.addClass("has");
       const g = c.createDiv("ll-pics");
@@ -333,7 +333,7 @@ export class HomeView extends ItemView {
     }
     if (e.text) {
       const t = x.createDiv("ll-text"), ws = this.filter?.words;
-      MarkdownRenderer.render(this.app, e.text, t, rec.path, this.md).then(() => { linkUp(t, e.links, p); t.querySelectorAll("input.task-list-item-checkbox").forEach((b, n) => { b.disabled = !e.id; b.onclick = (ev) => { ev.stopPropagation(); p.tick(rec, e, n); }; }); if (ws) mark(t, ws); });
+      MarkdownRenderer.render(this.app, fullText(e), t, rec.path, this.md).then(() => { linkUp(t, e.links, p); t.querySelectorAll("input.task-list-item-checkbox").forEach((b, n) => { b.disabled = !e.id; b.onclick = (ev) => { ev.stopPropagation(); p.tick(rec, e, n); }; }); if (ws) mark(t, ws); });
       // 夹在正文里的图片，点一下放大
       t.addEventListener("click", (ev) => { const all = [...t.querySelectorAll(".image-embed img")], n = all.indexOf(ev.target); if (n >= 0) { ev.stopPropagation(); new Lightbox(this.app, all.map((x) => x.src), n).open(); } });
     }
@@ -359,7 +359,7 @@ export class HomeView extends ItemView {
   menu(ev, rec, e) {
     const p = this.plugin, m = new Menu(), hasAI = e.images.some(isAI);
     const add = (t, icon, fn) => m.addItem((i) => i.setTitle(t).setIcon(icon).onClick(fn));
-    add("编辑原文", "pencil", () => new InputModal(this.app, { title: "编辑原文", plugin: p, value: e.text, long: true, ok: "确定修改", done: (v) => p.confirmEdit(rec, e, v, true),
+    add("编辑原文", "pencil", () => new InputModal(this.app, { title: "编辑原文", plugin: p, value: fullText(e), long: true, ok: "确定修改", done: (v) => p.confirmEdit(rec, e, v, true),
       hint: e.private || !p.smart() ? "" : hasAI ? "确定后会重新判断心情和标签，并按新内容重画配图。" : "确定后会重新判断心情和标签。",
       extra: hasAI && !e.private && p.smart() ? { text: "只改文字，不换图", done: (v) => p.confirmEdit(rec, e, v, false) } : null }).open());
     if (p.smart()) add("修改标签", "tags", () => new InputModal(this.app, { title: "修改标签", value: e.tags.join(" "), hint: "用空格隔开。", done: (v) => p.setTags(rec, e, [...new Set(v.split(/\s+/).map(cleanTag).filter(Boolean))]) }).open());

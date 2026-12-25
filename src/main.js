@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, MarkdownView, Plugin, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
-import { appendEntry, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry, dropPics, picsIn, splitTail } from "./format.js";
+import { appendEntry, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry, dropPics, picsIn, splitTail, tailPics } from "./format.js";
 import { ModelBook } from "./models.js";
 import { ModelScope } from "./ai.js";
 import { Queue } from "./queue.js";
@@ -910,16 +910,16 @@ export default class LifeLog extends Plugin {
   setTags(rec, e, tags) { return this.change(rec.path, e.id, (x) => ({ ...x, tags, manual: [...new Set([...x.manual, "标签"])] })); }
   // 确定修改：文字立刻保存，心情和标签马上重新判断；image 为真时图也按新内容重画
   async confirmEdit(rec, e, value, image) {
-    const old = e.text;
+    const old = e.text, tail = tailPics(e), swap = (l) => [...cut.images, ...l.filter((p) => !tail.includes(p) && !cut.images.includes(p))];
     const cut = splitTail(tidy(value)), text = tidy(cut.text);
-    if (cut.images.length) e = { ...e, images: [...cut.images, ...e.images] };
-    if ((text === e.text && !cut.images.length) || (!text && !e.images.length && !e.files.length)) return;
+    e = { ...e, images: swap(e.images) };
+    if ((text === e.text && cut.images.join() === tail.join()) || (!text && !e.images.length && !e.files.length)) return;
     this.data.hashes[e.id] = hash(text);
     this.queue.remove(e.id);
-    await this.change(rec.path, e.id, (x) => ({ ...x, text, images: [...cut.images, ...x.images], links: this.linksFor(text, x.people), manual: declared(text) && !declared(e.text) ? x.manual.filter((m) => m !== "日志") : x.manual }));
+    await this.change(rec.path, e.id, (x) => ({ ...x, text, images: swap(x.images), links: this.linksFor(text, x.people), manual: declared(text) && !declared(e.text) ? x.manual.filter((m) => m !== "日志") : x.manual }));
     // 原来有生成的图就重画；没有图就按平时的规则决定配不配
     if (text && !e.private) this.queue.add({ id: e.id, path: rec.path, day: rec.day, kind: "analyze", redraw: image && e.images.some(isAI), noImage: !image, act: rec.day === dayOf(new Date()) });
-    await this.dropUnused(rec, picsIn(old), [...picsIn(text), ...cut.images]);
+    await this.dropUnused(rec, [...picsIn(old), ...tail], [...picsIn(text), ...cut.images]);
     await this.persist(); this.refresh(); this.queue.tick();
   }
   // 正文里去掉的图片，文件也一起清掉

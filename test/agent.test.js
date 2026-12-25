@@ -119,3 +119,8 @@ test("家人的称呼当别名：我姐姐是谁、谁是我姐都认；别人�
   assert.ok(isKin("姐姐") && isKin("大哥") && !isKin("小林"));
   const n = parseAnalysis('{"moods":["平静"],"note":{"kind":"人物","title":"林雪","aliases":[],"text":"林雪是我的姐姐。"}}', "我姐姐是林雪").note; assert.deepEqual([n.title, n.aliases, n.clean], ["林雪", ["姐姐"], "林雪是我的姐姐。"]);
 });
+test("插在正文里的图片：写在最后的也放回原处，不当封面；自动配图、只有图没有字的照旧", () => {
+  const D = "日志/2026/附件/20261225-1203", a = D + "03-p.webp", b = D + "17-p-2.webp", ai = D + "18-ai.webp", old = D + "18-p2.webp", e = F.blankEntry({ text: `哈\n![[${a}]]\n哥`, images: [b, ai, old] });
+  assert.deepEqual(F.covers(e), [ai, old]); assert.equal(F.fullText(e), `哈\n![[${a}]]\n哥\n![[${b}]]`); assert.deepEqual(F.splitTail(F.fullText(e)), { text: e.text, images: [b] });
+  assert.deepEqual(F.covers(F.blankEntry({ text: "", images: [b] })), [b]);
+});

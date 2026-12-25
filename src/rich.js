@@ -1,4 +1,4 @@
-import { Scope, setIcon } from "obsidian";
+import { Platform, Scope, setIcon } from "obsidian";
 import { iconButton } from "./toolbar.js";
 
 // 把 Obsidian 自己的编辑器（实时预览）嵌进输入框。用的是没公开的接口，
@@ -26,6 +26,8 @@ export function richEditor(app, ta, { onFiles } = {}) {
         super(app, box, { app, onMarkdownScroll() {}, getMode: () => "source" });
         this.owner.editMode = this;
         this.owner.editor = this.editor;
+        // 手机上 Obsidian 见编辑器有焦点，就在键盘上面弹一排自己的工具栏，会盖住“记下”这排按钮。插件有自己的排版按钮，不让它弹
+        if (Platform.isMobile) this.editor.hasFocus = () => false;
       }
       onUpdate(u, changed) {
         super.onUpdate(u, changed);
@@ -52,8 +54,9 @@ export function richEditor(app, ta, { onFiles } = {}) {
     box.addEventListener("paste", (e) => { if (onFiles && !e.clipboardData?.getData("text/plain") && onFiles(e.clipboardData?.files)) own(e); }, true);
     box.addEventListener("drop", (e) => { if (onFiles?.(e.dataTransfer?.files)) own(e); }, true);
     // 让加粗之类的快捷键作用在这个编辑器上
-    box.addEventListener("focusin", () => { app.workspace.activeEditor = ed.owner; });
-    box.addEventListener("focusout", () => { if (app.workspace.activeEditor === ed.owner) app.workspace.activeEditor = null; });
+    const typing = (on) => box.ownerDocument.body.toggleClass("ll-typing", on);
+    box.addEventListener("focusin", () => { app.workspace.activeEditor = ed.owner; typing(true); });
+    box.addEventListener("focusout", () => { typing(false); if (app.workspace.activeEditor === ed.owner) app.workspace.activeEditor = null; });
     box.addEventListener("mousedown", (e) => { if (e.target === box) { e.preventDefault(); ed.editor.focus(); } });
     ta.hidden = true;
     return {
@@ -62,7 +65,7 @@ export function richEditor(app, ta, { onFiles } = {}) {
       range: () => ["from", "to"].map((x) => ed.editor.posToOffset(ed.editor.getCursor(x))),
       // 改文字和放光标一步完成，撤销时也是一步
       put: (a, b, str, s, e) => { ed.editor.focus(); ed.editor.cm.dispatch({ changes: { from: a, to: b, insert: str }, selection: { anchor: s, head: e }, scrollIntoView: true, userEvent: "input" }); },
-      destroy() { if (app.workspace.activeEditor === ed.owner) app.workspace.activeEditor = null; try { ed.unload?.(); ed.destroy?.(); } catch (e) { console.warn("[生活日志] 编辑器关闭时出错", e.message); } box.remove(); ta.hidden = false; },
+      destroy() { typing(false); if (app.workspace.activeEditor === ed.owner) app.workspace.activeEditor = null; try { ed.unload?.(); ed.destroy?.(); } catch (e) { console.warn("[生活日志] 编辑器关闭时出错", e.message); } box.remove(); ta.hidden = false; },
     };
   } catch (e) {
     console.warn("[生活日志] 用不了 Obsidian 编辑器，改用普通输入框：", e.message);
