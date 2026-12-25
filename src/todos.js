@@ -260,6 +260,11 @@ export function groupOf(t, now = new Date()) {
   if (isLate(t, now) && (t.due || t.plan).slice(0, 10) < today) return "过期了";
   return days.some((d) => d <= today) ? "今天" : "以后";
 }
+// 首页上要提醒的：过期的、三天内要开始或要结束的，还有正在做的（不管哪天）。做完和废弃的不要。过期的在前，没日期的在后
+export function soon(list, now = new Date(), days = 3) {
+  const end = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 12)), late = (t) => (groupOf(t, now) === "过期了" ? 0 : 1);
+  return list.filter((t) => open(t) && (t.status === "doing" || [t.plan, t.due].some((v) => v && v.slice(0, 10) <= end))).sort((a, b) => late(a) - late(b) || (whenOf(a) || "9999").localeCompare(whenOf(b) || "9999"));
+}
 export function showDay(v, now = new Date()) {
   if (!v) return "";
   const day = v.slice(0, 10), diff = Math.round((at(day) - at(dayOf(now))) / 864e5), d = at(day);

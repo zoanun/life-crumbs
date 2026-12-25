@@ -1,6 +1,6 @@
 import { Component, ItemView, MarkdownRenderer, Menu, Notice, setIcon } from "obsidian";
 import { lastSpan, spanOf } from "./sums.js";
-import { covers, fullText, MOODS, blankEntry, cleanTag, dayMoods, dayOf, fileName, matches, moodPaint, moodsOf, timeOf, words } from "./format.js";
+import { picsIn, layout, fullText, MOODS, blankEntry, cleanTag, dayMoods, dayOf, fileName, matches, moodPaint, moodsOf, timeOf, words } from "./format.js";
 import { composer } from "./composer.js";
 import { CaptureModal, ConfirmModal, InputModal, MoodModal, NoteModal } from "./modals.js";
 import { todoPage, todoWidget } from "./todoview.js";
@@ -274,7 +274,7 @@ export class HomeView extends ItemView {
     }
     this.st = el.createDiv("ll-stream");
     if (!list.length && !f) this.st.createEl("p", { text: day === today ? "写一句刚刚发生的事，就从这里开始。" : "这天没有记录。", cls: "ll-empty" });
-    const lead = Math.max(0, list.findIndex(({ rec: r, e }) => covers(e).some((x) => this.src(x, r.path)))); // 杂志风格的头条
+    const lead = Math.max(0, list.findIndex(({ rec: r, e }) => !e.note && layout(e, (x) => this.src(x, r.path)).top.some((x) => this.src(x, r.path)))); // 杂志风格的头条
     list.forEach(({ rec: r, e, from }, i) => (e.note ? this.stub(r, e) : this.card(r, e, i === lead, !!f, from)));
     this.ro.observe(this.st);
     for (const c of this.st.children) this.ro.observe(c);
@@ -302,15 +302,18 @@ export class HomeView extends ItemView {
     const p = this.plugin, c = this.st.createEl("article", { cls: "ll-e" });
     if (lead) c.addClass("lead");
     if (e.id) c.dataset.id = e.id;
-    const pics = covers(e).map((x) => [x, this.src(x, rec.path)]).filter((x) => x[1]);
+    const { top: cover, text } = layout(e, (x) => this.src(x, rec.path)), pics = cover.map((x) => [x, this.src(x, rec.path)]).filter((x) => x[1]);
+    // 从哪张点开都能翻完这条日志的所有图：先是配图，再按正文里的顺序
+    const all = [...new Set([...(e.text ? cover.filter((x) => !picsIn(fullText(e)).includes(x)) : cover), ...picsIn(fullText(e))])].map((x) => this.src(x, rec.path)).filter(Boolean);
+    const zoom = (src) => new Lightbox(this.app, all, Math.max(0, all.indexOf(src))).open();
     if (pics.length) {
       c.addClass("has");
       const g = c.createDiv("ll-pics");
       if (pics.length > 1) g.addClass("many");
-      for (const [i, [, src]] of pics.entries()) {
+      for (const [, src] of pics) {
         const b = g.createEl("button", { cls: "ll-pic", attr: { "aria-label": "放大看图" } });
         b.createEl("img", { attr: { src, alt: "图片", loading: "lazy" } });
-        b.onclick = () => new Lightbox(this.app, pics.map((x) => x[1]), i).open();
+        b.onclick = () => zoom(src);
       }
     }
     const x = c.createDiv("ll-tx"), top = x.createDiv("ll-top");
@@ -333,9 +336,9 @@ export class HomeView extends ItemView {
     }
     if (e.text) {
       const t = x.createDiv("ll-text"), ws = this.filter?.words;
-      MarkdownRenderer.render(this.app, fullText(e), t, rec.path, this.md).then(() => { linkUp(t, e.links, p); t.querySelectorAll("input.task-list-item-checkbox").forEach((b, n) => { b.disabled = !e.id; b.onclick = (ev) => { ev.stopPropagation(); p.tick(rec, e, n); }; }); if (ws) mark(t, ws); });
+      MarkdownRenderer.render(this.app, text, t, rec.path, this.md).then(() => { linkUp(t, e.links, p); t.querySelectorAll("input.task-list-item-checkbox").forEach((b, n) => { b.disabled = !e.id; b.onclick = (ev) => { ev.stopPropagation(); p.tick(rec, e, n); }; }); if (ws) mark(t, ws); });
       // 夹在正文里的图片，点一下放大
-      t.addEventListener("click", (ev) => { const all = [...t.querySelectorAll(".image-embed img")], n = all.indexOf(ev.target); if (n >= 0) { ev.stopPropagation(); new Lightbox(this.app, all.map((x) => x.src), n).open(); } });
+      t.addEventListener("click", (ev) => { if (ev.target.matches?.(".image-embed img")) { ev.stopPropagation(); zoom(ev.target.src); } });
     }
     if (e.files.length) {
       const f = x.createDiv("ll-files");

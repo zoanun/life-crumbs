@@ -14,8 +14,9 @@ const PROP = /^(心情|标签|人物|私密|手动|资料|相关|附件)::[ \t]*
 export const isPic = (p) => /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(p);
 export const fileName = (p) => p.slice(p.lastIndexOf("/") + 1).replace(/^\d{8}-\d{6}(?:-\d+)?(?:-p\d+)?-/, "");
 // 正文里单独一行的图片
-export const picsIn = (text) => text.split("\n").map((l) => l.match(IMG)?.[1]).filter((p) => p && isPic(p));
-export const dropPics = (text, gone = () => true) => text.split("\n").filter((l) => { const p = l.match(IMG)?.[1]; return !(p && isPic(p) && gone(p)); }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+const EMBED = /!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g;
+export const picsIn = (text) => [...text.matchAll(EMBED)].map((m) => m[1]).filter(isPic); // 和文字挤在同一行的也算，不然会被当成没用到的图清掉
+export const dropPics = (text, gone = () => true) => text.split("\n").filter((l) => { const p = l.match(IMG)?.[1]; return !(p && isPic(p) && gone(p)); }).map((l) => l.replace(EMBED, (m, p) => (isPic(p) && gone(p) ? "" : m))).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 // 正文末尾的图片和以前一样放到最后，前面的留在原处
 export function splitTail(text) {
   const ls = text.split("\n"), images = [];
@@ -38,11 +39,25 @@ export function cleanTag(t) {
 }
 
 // 原文里若正好有一行长得像记录标题或编号，加反斜杠避免把文件拆乱，读取时还原
-// 写日志时插在正文里的图片，文件名以 -p 结尾（见 main.js 的 stash）。写在最后的那几张存在 images 里，显示和修改时要放回正文末尾，不当封面
+// 写日志时插在正文里的图片，文件名以 -p 结尾（见 main.js 的 stash）。写在最后的那几张存在 images 里，显示和修改时要放回正文末尾
 const placed = (p) => /-p(?:-\d+)?\.[a-z0-9]+$/i.test(p);
 export const tailPics = (e) => (e.text ? e.images.filter(placed) : []);
-export const covers = (e) => e.images.filter((p) => !tailPics(e).includes(p));
 export const fullText = (e) => [e.text, ...tailPics(e).map((p) => `![[${p}]]`)].join("\n");
+const GAP = /^[\s\u200b-\u200d\u2060\ufeff]+/, FIRST = /^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/;
+// 没有封面的才自动配图
+export const bare = (e) => !layout(e).top.length;
+// 首页上怎么摆图：{ top 放在最上面的, text 正文 }。每张只出现一次，用户放的图不挪位置
+// 上面只放：配图、没写字单独发的图；正文一开头就是图的，本来就在最上面，也按封面的样子显示
+export function layout(e, here = () => true) {
+  const full = fullText(e), own = e.images.filter((p) => !tailPics(e).includes(p));
+  if (own.length || !e.text) return { top: own, text: e.text ? full : "" };
+  // 开头的空格、换行、看不见的字符都不算
+  const top = [];
+  let left = full.replace(GAP, "");
+  for (let m; (m = left.match(FIRST)) && isPic(m[1]); left = left.slice(m[0].length).replace(GAP, "")) top.push(m[1]);
+  // 还没同步过来的图放上面会凭空少一张，留在正文里显示
+  return top.length && top.every(here) ? { top: [...new Set(top)], text: left } : { top: [], text: full };
+}
 // 夹在正文中间的图片照原样写；末尾的图片行会被当成这条记录的配图，所以要加反斜杠（平时存之前已用 splitTail 挪走）
 const esc = (s) => { const ls = s.split("\n"); let end = ls.length; while (end && (!ls[end - 1].trim() || IMG.test(ls[end - 1]))) end--; return ls.map((l, i) => (HEAD.test(l) || ID.test(l) || PROP.test(l) || (i >= end && IMG.test(l)) ? "\\" + l : l)).join("\n"); };
 const unesc = (s) => s.split("\n").map((l) => (l[0] === "\\" && [HEAD, ID, PROP, IMG].some((r) => r.test(l.slice(1))) ? l.slice(1) : l)).join("\n");

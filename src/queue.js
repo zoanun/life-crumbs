@@ -1,4 +1,4 @@
-import { picsIn } from "./format.js";
+import { bare } from "./format.js";
 
 // 后台任务：判断心情标签（analyze）和配图（image）。任务存盘，关掉 Obsidian 也不会丢
 const MIN = 60e3;
@@ -81,7 +81,7 @@ export class Queue {
     // 用户确定修改后，按新内容重画；旧图留到新图画好再换
     if (job.redraw) { this.add({ id: job.id, path: job.path, day, kind: "image", prompt: r.prompt || entry.text.slice(0, 200), replace: true }); return; }
     // 直接在日志文件里改的，没有“确定”这一步，不自动配图
-    if (s.autoImage && !job.noImage && !act.includes("fill") && !entry.images.length && !picsIn(entry.text).length && r.prompt && (this.h.imageDays[day] || 0) < s.maxImages && !this.find(job.id, "image")) {
+    if (s.autoImage && !job.noImage && !act.includes("fill") && bare(entry) && r.prompt && (this.h.imageDays[day] || 0) < s.maxImages && !this.find(job.id, "image")) {
       this.h.imageDays[day] = (this.h.imageDays[day] || 0) + 1;
       this.add({ id: job.id, path: job.path, day, kind: "image", prompt: r.prompt });
     }
@@ -94,7 +94,7 @@ export class Queue {
   }
 
   async image(job, entry) {
-    if ((entry.images.length || picsIn(entry.text).length) && !job.replace) return this.drop(job);
+    if (!bare(entry) && !job.replace) return this.drop(job);
     const free = this.h.pace.imageAt ? this.h.pace.imageAt + IMAGE_GAP : 0;
     if (!job.taskId && free > this.now()) { job.nextAt = free; return; }
     if (!job.prompt) {

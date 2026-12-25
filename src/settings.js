@@ -93,7 +93,7 @@ export class SettingTab extends PluginSettingTab {
     this.tester(el, "真的用一次看看，会花一点点魔粒。", () => p.testAI());
     this.row(el, "模型", "看看现在用的是哪个。平时不用管。").addButton((b) => b.setButtonText("查看").onClick(() => new ModelModal(p).open()));
     new Setting(el).setName("配图").setHeading();
-    this.toggle(el, "自动配图", "没放照片的日志，会帮你画一张。", "autoImage");
+    this.toggle(el, "自动配图", "没有封面的日志，会帮你画一张。照片放在文字最前面，就用它当封面，不再画；放在中间或最后，照片留在原处，另外画一张当封面。", "autoImage");
     this.row(el, "每天最多自动配图", "画图比较费魔粒，画够这么多张，当天就不再自动画了。").addSlider((x) => x.setLimits(1, 10, 1).setValue(s.maxImages).setDynamicTooltip().onChange((v) => { s.maxImages = v; this.save(); }));
     new Setting(el).setName("资料").setHeading();
     this.toggle(el, "自动整理资料", "介绍某个人、某件东西的内容，会自动收进“资料”，方便以后查。收错了，30 天内可以移回来。", "autoNote");

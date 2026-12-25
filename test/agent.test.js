@@ -119,8 +119,19 @@ test("家人的称呼当别名：我姐姐是谁、谁是我姐都认；别人�
   assert.ok(isKin("姐姐") && isKin("大哥") && !isKin("小林"));
   const n = parseAnalysis('{"moods":["平静"],"note":{"kind":"人物","title":"林雪","aliases":[],"text":"林雪是我的姐姐。"}}', "我姐姐是林雪").note; assert.deepEqual([n.title, n.aliases, n.clean], ["林雪", ["姐姐"], "林雪是我的姐姐。"]);
 });
-test("插在正文里的图片：写在最后的也放回原处，不当封面；自动配图、只有图没有字的照旧", () => {
-  const D = "日志/2026/附件/20261225-1203", a = D + "03-p.webp", b = D + "17-p-2.webp", ai = D + "18-ai.webp", old = D + "18-p2.webp", e = F.blankEntry({ text: `哈\n![[${a}]]\n哥`, images: [b, ai, old] });
-  assert.deepEqual(F.covers(e), [ai, old]); assert.equal(F.fullText(e), `哈\n![[${a}]]\n哥\n![[${b}]]`); assert.deepEqual(F.splitTail(F.fullText(e)), { text: e.text, images: [b] });
-  assert.deepEqual(F.covers(F.blankEntry({ text: "", images: [b] })), [b]);
+test("首页摆图：每张只出现一次，用户放的图不挪位置；上面只放配图、单独发的图和正文开头的图", () => {
+  const D = "日志/2026/附件/20261225-1203", a = D + "03-p.webp", b = D + "17-p-2.webp", c = D + "19-p.webp", ai = D + "18-ai.webp", old = D + "18-p2.webp", m = (p) => `![[${p}]]`, E = (text, images = []) => F.blankEntry({ text, images }), L = (...x) => { const r = F.layout(...x); return [r.top, r.text]; };
+  assert.deepEqual(L(E("哈")), [[], "哈"]); assert.deepEqual(L(E("哈", [ai])), [[ai], "哈"]); assert.deepEqual(L(E("", [b, a])), [[b, a], ""]); assert.deepEqual(L(E("哈", [old])), [[old], "哈"]);
+  assert.deepEqual(L(E("哈", [a, b])), [[], `哈\n${m(a)}\n${m(b)}`]); assert.deepEqual(L(E(`哈\n${m(a)}\n哥`, [b])), [[], `哈\n${m(a)}\n哥\n${m(b)}`]);
+  assert.deepEqual(L(E(`${m(a)}\n${m(b)}\n哈`, [c])), [[a, b], `哈\n${m(c)}`]); assert.deepEqual(L(E(`${m(a)}\n哈`), () => false), [[], `${m(a)}\n哈`]);
+  assert.deepEqual(L(E(`${m(a)}\n哈`, [b, ai])), [[ai], `${m(a)}\n哈\n${m(b)}`]); assert.deepEqual(F.splitTail(F.fullText(E(`哈\n${m(a)}\n哥`, [b]))), { text: `哈\n${m(a)}\n哥`, images: [b] });
+});
+test("自动配图：去掉开头的空白再看，图在最前面就不配，在中间或最后就配；同一行有字的图也算用到了", async () => {
+  const D = "日志/2026/附件/20261225-1203", a = D + "03-p.webp", b = D + "17-p.webp", m = (p) => `![[${p}]]`, E = (text, images = []) => F.blankEntry({ id: "log-1", text, images });
+  for (const x of [`${m(a)}\n哈`, `  ${m(a)}\n哈`, `\n\n\u3000 ${m(a)}\n哈`, `\u200b\n${m(a)}哈`, `\ufeff${m(a)}\n\n${m(b)}\n哈`]) assert.equal(F.bare(E(x)), false, JSON.stringify(x));
+  for (const e of [E("哈"), E("哈", [a]), E(`哈\n${m(a)}\n哥`, [b]), E(`。${m(a)}`)]) assert.equal(F.bare(e), true, e.text);
+  assert.equal(F.bare(E("", [a])), false); assert.equal(F.bare(E("哈", [D + "18-ai.webp"])), false); assert.deepEqual(F.layout(E(`\n ${m(a)} 哈`)), { top: [a], text: "哈" });
+  assert.deepEqual(F.picsIn(`看${m(a)}这个 ![[x.pdf]]`), [a]); assert.equal(F.dropPics(`看${m(a)}这个\n${m(b)}`), "看这个");
+  const run = async (entry) => { const jobs = [], h = { jobs, imageDays: {}, pace: {}, tags: () => [], settings: () => ({ autoImage: true, maxImages: 3 }), persist: async () => {}, changed() {}, notify() {}, getEntry: async () => entry, applyAnalysis: async () => {}, ai: { analyze: async () => ({ act: [], note: null, prompt: "一只猫" }) } }, q = new Queue(h, () => 1e9); q.add({ id: "log-1", day: "2026-12-25", kind: "analyze" }); await q.run("analyze"); return jobs.map((j) => j.kind).join(); };
+  assert.equal(await run(E(`哈\n${m(a)}\n哥`, [b])), "image"); assert.equal(await run(E(` \n${m(a)}\n哈`)), ""); assert.equal(await run(E("", [a])), "");
 });

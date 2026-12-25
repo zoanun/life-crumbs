@@ -15,7 +15,7 @@ Jot down small moments of your day. Smart fill adds moods, tags, people and pict
 ## Features
 
 - **Quick capture:** write a sentence, add a few photos and save. Each day is one file, `日志/<year>/<date>.md`.
-- **Smart fill (智能填充):** the mood, tags and people are filled in for you. Entries without a photo can get a watercolor illustration. Your own text is never changed.
+- **Smart fill (智能填充):** the mood, tags and people are filled in for you. A photo at the very start becomes the cover; entries without a cover can get a watercolor illustration. Your own text is never changed.
 - **Three homepage styles:** journal, magazine and board, with dark mode and phone layouts. Includes a mood map of the year, the last seven days, "on this day", a calendar and search.
 - **Notes:** entries that describe a person, a thing or an idea are moved to the `资料` folder and linked with the entries that mention them. The wording is tidied first: filler words and self-corrections are removed. You can move a note back within 30 days to get your original text.
 - **Look things up:** write something like “帮我智能填充资料，内容是 Obsidian” in an entry and it searches the web, then saves a sourced note.

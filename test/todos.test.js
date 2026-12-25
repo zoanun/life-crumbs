@@ -118,3 +118,7 @@ test("循环的进度：做完几次 / 目前轮到几次，有最后一天的�
   u = T.skipTodo(u, "td-u", on(26)); assert.deepEqual(p(u, 26), [1, 2, 7]); u = T.setStatus(u, "td-u", "done", on(31)); assert.deepEqual([u[0].status, ...p(u, 31)], ["done", 2, 7, 7]);
   assert.equal(T.countDays({ unit: "month", every: 1, date: 31 }, "2026-12-31", "2027-03-31"), 4); assert.equal(T.countDays({ unit: "week", every: 2, days: [1, 5] }, "2026-12-21", "2027-01-08"), 4); assert.equal(T.countDays({ unit: "year", every: 1 }, "2024-02-29", "2027-02-28"), 4);
 });
+test("首页的待办：过期的在最前，再是三天内的；正在做的不管哪天都出现；更晚的、没日期的、做完和废弃的不出现", () => {
+  const l = [["d", { plan: "2026-12-28" }], ["e", { plan: "2026-12-29" }], ["a", { due: "2026-12-20" }], ["b", { plan: "2026-12-25 18:00" }], ["c", { plan: "2026-12-30", due: "2026-12-27" }], ["f", {}], ["g", { plan: "2026-12-25", status: "done" }], ["h", { plan: "2026-12-10", due: "2027-01-30" }], ["i", { status: "doing" }], ["j", { plan: "2026-12-20", status: "dropped" }], ["k", { plan: "2027-01-20", status: "doing" }]].map(([id, o]) => T.blank({ id, text: id, ...o }));
+  assert.deepEqual(T.soon(l, NOW).map((t) => t.id), ["a", "h", "b", "d", "c", "k", "i"]);
+});

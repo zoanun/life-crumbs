@@ -1,7 +1,7 @@
 import { Menu, setIcon } from "obsidian";
 import { ConfirmModal } from "./modals.js";
 import { TodoModal } from "./todomodal.js";
-import { LEVELS, STATUS, WEIGHTS, below, childrenOf, groupOf, isLate, isOpen, timesOf, whenOf } from "./todos.js";
+import { LEVELS, STATUS, WEIGHTS, below, childrenOf, groupOf, isLate, isOpen, soon, timesOf, whenOf } from "./todos.js";
 
 const WHEN = ["过期了", "今天", "以后", "没定时间"];
 const FRESH = () => ({ status: ["todo", "doing"], when: [], level: [], weight: [], repeat: [] });
@@ -149,12 +149,12 @@ function item(el, view, t, all, show, up, now) {
   if (inner.length) { const s = c.createDiv("ll-todosub"); for (const k of inner) item(s, view, k, all, show, up, now); }
 }
 
-// 首页右边的小块：今天要做的和过期的
+// 首页右边的小块：过期的和三天内的
 export function todoWidget(box, view) {
-  const p = view.plugin, now = new Date(), list = p.todos().filter((t) => isOpen(t) && ["过期了", "今天"].includes(groupOf(t, now))).sort((a, b) => whenOf(a).localeCompare(whenOf(b)));
+  const p = view.plugin, now = new Date(), list = soon(p.todos(), now), most = 10;
   if (!list.length) return;
-  const w = box("今天的待办", "todo");
-  for (const t of list.slice(0, 6)) {
+  const w = box("近三天的待办", "todo");
+  for (const t of list.slice(0, most)) {
     const r = w.createDiv("ll-todoline"), c = check(r, t, now);
     c.onclick = () => p.setTodo(t.id, "done");
     const b = r.createEl("button", { cls: "ll-todobody" });
@@ -163,5 +163,5 @@ export function todoWidget(box, view) {
     for (const [k, text, late] of timesOf(t, now)) fact(meta, text, ...CLOCK[k], late);
     b.onclick = () => p.editTodo(t.id);
   }
-  w.createEl("button", { text: list.length > 6 ? `还有 ${list.length - 6} 条，看全部` : "看全部待办", cls: "ll-link" }).onclick = () => view.showTodos();
+  w.createEl("button", { text: list.length > most ? `还有 ${list.length - most} 条，看全部` : "看全部待办", cls: "ll-link" }).onclick = () => view.showTodos();
 }

@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, MarkdownView, Plugin, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
-import { appendEntry, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry, dropPics, picsIn, splitTail, tailPics } from "./format.js";
+import { bare, appendEntry, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry, dropPics, picsIn, splitTail, tailPics } from "./format.js";
 import { ModelBook } from "./models.js";
 import { ModelScope } from "./ai.js";
 import { Queue } from "./queue.js";
@@ -518,7 +518,9 @@ export default class LifeLog extends Plugin {
   async dropLoose(text = "") {
     const all = this.data.loose;
     if (!all.length) return;
-    const used = new Set([...picsIn(text), ...this.all().flatMap((r) => r.entries.flatMap((e) => [...e.images, ...picsIn(e.text)]))]), inNotes = [...this.notes.values()].map((n) => [n.body, ...n.records.flatMap((r) => [r.text, ...r.images])].join("\n")).join("\n");
+    // 别的输入框里放了图、还没发出去的，不能清
+    const drafts = [...new Set([document, activeDocument])].flatMap((d) => [...d.querySelectorAll(".ll-comp textarea, .ll-modal textarea")].map((x) => x.value)).join("\n");
+    const used = new Set([...picsIn(text), ...picsIn(drafts), ...this.all().flatMap((r) => r.entries.flatMap((e) => [...e.images, ...picsIn(e.text)]))]), inNotes = [...this.notes.values()].map((n) => [n.body, ...n.records.flatMap((r) => [r.text, ...r.images])].join("\n")).join("\n");
     this.data.loose = [];
     await this.trash(all.filter((p) => !used.has(p) && !inNotes.includes(p)));
     await this.persist();
@@ -562,7 +564,7 @@ export default class LifeLog extends Plugin {
     let used = false;
     await this.change(job.path, job.id, (e) => {
       const photos = e.images.filter((p) => !isAI(p));
-      if ((e.images.length || picsIn(e.text).length) && !job.replace) return undefined;
+      if (!bare(e) && !job.replace) return undefined;
       used = true;
       return { ...e, images: [...photos, path] };
     });
@@ -913,12 +915,16 @@ export default class LifeLog extends Plugin {
     const old = e.text, tail = tailPics(e), swap = (l) => [...cut.images, ...l.filter((p) => !tail.includes(p) && !cut.images.includes(p))];
     const cut = splitTail(tidy(value)), text = tidy(cut.text);
     e = { ...e, images: swap(e.images) };
+    // 把自己的图挪到最前面了，它就是封面，原来自动画的不要了
+    const mine = !!text && e.images.some(isAI) && !bare({ ...e, text, images: e.images.filter((p) => !isAI(p)) }), art = mine ? e.images.filter(isAI) : [], keep = (l) => swap(l).filter((p) => !art.includes(p));
+    if (mine) image = false;
     if ((text === e.text && cut.images.join() === tail.join()) || (!text && !e.images.length && !e.files.length)) return;
     this.data.hashes[e.id] = hash(text);
     this.queue.remove(e.id);
-    await this.change(rec.path, e.id, (x) => ({ ...x, text, images: swap(x.images), links: this.linksFor(text, x.people), manual: declared(text) && !declared(e.text) ? x.manual.filter((m) => m !== "日志") : x.manual }));
+    await this.change(rec.path, e.id, (x) => ({ ...x, text, images: keep(x.images), links: this.linksFor(text, x.people), manual: declared(text) && !declared(e.text) ? x.manual.filter((m) => m !== "日志") : x.manual }));
     // 原来有生成的图就重画；没有图就按平时的规则决定配不配
     if (text && !e.private) this.queue.add({ id: e.id, path: rec.path, day: rec.day, kind: "analyze", redraw: image && e.images.some(isAI), noImage: !image, act: rec.day === dayOf(new Date()) });
+    if (art.length) await this.trash(art);
     await this.dropUnused(rec, [...picsIn(old), ...tail], [...picsIn(text), ...cut.images]);
     await this.persist(); this.refresh(); this.queue.tick();
   }

@@ -11,7 +11,7 @@ export function composer(parent, plugin, onSaved, scope) {
   ta.value = plugin.draft || "";
   const prev = box.createDiv(), thumbs = box.createDiv("ll-thumbs"), row = box.createDiv("ll-row");
   const add = row.createEl("button", { cls: "ll-btn ll-up", attr: { "aria-label": "上传图片或文件" } });
-  setIcon(add, "file-up");
+  setIcon(add, "paperclip");
   // 排版按钮平时收着，要用时点开；记住上次的选择
   const fmt = row.createEl("button", { cls: "ll-btn ll-up", attr: { "aria-label": "排版" } });
   setIcon(fmt, "baseline");
@@ -74,7 +74,7 @@ export function composer(parent, plugin, onSaved, scope) {
     const m = new Menu();
     m.addItem((i) => i.setTitle("拍照").setIcon("camera").onClick(() => camera.click()));
     m.addItem((i) => i.setTitle("从相册选图片").setIcon("images").onClick(() => album.click()));
-    m.addItem((i) => i.setTitle("选文件").setIcon("paperclip").onClick(() => any.click()));
+    m.addItem((i) => i.setTitle("选文件").setIcon("file").onClick(() => any.click()));
     m.showAtMouseEvent(ev);
   };
   box.addEventListener("focusin", (e) => { if (e.target === ta || e.target.closest?.(".ll-rich")) touched = true; });
