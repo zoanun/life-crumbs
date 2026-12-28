@@ -49,7 +49,7 @@ export class InputModal extends Modal {
 
 // 手动存到资料：选类别、写名称
 export class NoteModal extends Modal {
-  constructor(app, kinds, title, done) { super(app); this.kinds = kinds; this.name = title; this.done = done; }
+  constructor(app, kinds, { title, aliases }, done) { super(app); this.kinds = kinds; this.name = title; this.also = aliases; this.done = done; }
   onOpen() {
     this.modalEl.addClass("ll-modal", "ll-moodp");
     this.titleEl.setText("存到资料");
@@ -57,12 +57,16 @@ export class NoteModal extends Modal {
     for (const k of this.kinds) kind.createEl("option", { text: k, value: k });
     const name = row.createEl("input", { type: "text", cls: "ll-name", attr: { placeholder: "名称，例如 小林", "aria-label": "名称" } });
     name.value = this.name;
+    const row2 = this.contentEl.createDiv("ll-row ll-also");
+    row2.createSpan({ text: "又叫" });
+    const also = row2.createEl("input", { type: "text", cls: "ll-name", attr: { placeholder: "例如 妈妈，可以不填", "aria-label": "又叫什么" } });
+    also.value = this.also.join(" ");
     const end = this.contentEl.createDiv("ll-row ll-end");
     const ok = end.createEl("button", { text: "确定", cls: "mod-cta" });
     const check = () => { ok.disabled = !cleanTitle(name.value); };
-    const go = () => { if (ok.disabled) return; this.close(); this.done({ kind: kind.value, title: name.value }); };
+    const go = () => { if (ok.disabled) return; this.close(); this.done({ kind: kind.value, title: name.value, aliases: [...new Set(also.value.split(/[\s、，,]+/).map(cleanTitle))].filter((a) => a.length > 1 && a !== cleanTitle(name.value)) }); };
     name.oninput = check; ok.onclick = go;
-    name.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } };
+    name.onkeydown = also.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } };
     check(); name.focus();
   }
   onClose() { this.contentEl.empty(); }

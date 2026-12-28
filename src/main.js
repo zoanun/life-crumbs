@@ -143,6 +143,7 @@ export default class LifeLog extends Plugin {
     }
     const d = dayOf(new Date());
     if (d !== this.today) { this.today = d; this.refresh(); this.summaries(); }
+    else if (this.sumNext && Date.now() > this.sumNext) this.summaries();
   }
   // 插件编号以前叫 life-log：第一次用新编号时，把这台设备上的设置和没做完的任务搬过来。旧文件不动
   async oldData() {
@@ -208,6 +209,7 @@ export default class LifeLog extends Plugin {
     if (!this.wentOut || activeDocument.hidden) return;
     this.wentOut = false;
     this.book.unlimit(); this.queue.retryAll(); this.refresh();
+    if (this.sumNext) this.summaries();
   }
   tellLimited(e) {
     const d = dayOf(new Date());
@@ -373,7 +375,7 @@ export default class LifeLog extends Plugin {
   reindexSoon(links) {
     this.linksDirty ||= links;
     window.clearTimeout(this.it);
-    this.it = window.setTimeout(async () => { await this.reindex(); if (this.linksDirty) { this.linksDirty = false; await this.serial(() => this.relink()); } }, 300);
+    this.it = window.setTimeout(async () => { await this.reindex(); if (this.linksDirty) { this.linksDirty = false; await this.serial(async () => { await this.reindex(); await this.relink(); }); } }, 300);
   }
 
   async loadDay(file) {
@@ -421,7 +423,16 @@ export default class LifeLog extends Plugin {
   knownTags() { return this.count("tags").slice(0, 40).map((x) => x[0]); }
 
   // ---------- 写入 ----------
-  serial(fn) { const p = this.lock.then(fn); this.lock = p.catch(() => {}); return p; }
+  serial(fn) { const p = this.lock.then(() => this.linksDone()).then(fn); this.lock = p.catch(() => {}); return p; }
+  // 用户给文件改名后，Obsidian 先记下每个链接的位置，再弹框问要不要更新，点了才写。这期间动了日志，它就会写错地方，把编号写坏，所以等它写完
+  async linksDone() {
+    const q = this.app.fileManager.updateQueue; // 没有公开的接口，哪天没了就不等
+    if (typeof q?.queue !== "function") return;
+    let done = false;
+    const p = Promise.resolve(q.queue(async () => {})).catch(() => {}).then(() => { done = true; });
+    // 框一直开着就一直等；没有框还等了 20 秒，多半是别的原因卡住了，不再等
+    for (let n = 0; !done && n < 40;) { await Promise.race([p, new Promise((r) => window.setTimeout(r, 500))]); n = this.app.workspace.containerEl.ownerDocument.querySelector(".modal-container") ? 0 : n + 1; }
+  }
   // 日志文件夹改名：文件整个移过去，链接、待处理任务和撤销记录一起改。返回空字符串表示成功，否则是原因
   moveFolder(to) {
     return this.serial(async () => {
@@ -550,6 +561,7 @@ export default class LifeLog extends Plugin {
   async change(path, id, fn) {
     const f = this.app.vault.getFileByPath(path);
     if (!f) return;
+    await this.linksDone();
     await this.app.vault.process(f, (c) => updateEntry(c, id, fn));
     await this.loadDay(f);
     this.refresh();
@@ -820,7 +832,10 @@ export default class LifeLog extends Plugin {
   // 给提到资料的日志加上链接，资料没了就去掉。只改“相关”这一行；没变化的文件不写
   async relink(recs = [...this.days.values()]) {
     let n = 0;
+    // 在 Obsidian 里给资料改名后，“存到资料”那行的链接会只剩名字，补成完整的
+    const full = (e) => { const l = e.note.includes("/") ? [] : [...this.notes.keys()].filter((p) => titleOf(p) === e.note); return l.length === 1 ? l[0].slice(0, -3) : e.note; };
     for (const rec of recs) {
+      for (const e of rec.entries.filter((x) => x.id && x.note && full(x) !== x.note)) await this.change(rec.path, e.id, (x) => ({ ...x, note: full(x) }));
       const todo = rec.entries.filter((e) => e.id && !e.note && this.linksFor(e.text, e.people).join() !== [...e.links].sort().join());
       const f = todo.length && this.app.vault.getFileByPath(rec.path);
       if (!f) continue;
@@ -1125,6 +1140,7 @@ export default class LifeLog extends Plugin {
     this.data.past = {};
     const rec = this.days.get(dayOf(new Date())), f = rec?.meta.天气 && bad.includes(this.placeOf(rec.day)) && this.app.vault.getFileByPath(rec.path);
     if (f) {
+      await this.linksDone();
       await this.app.fileManager.processFrontMatter(f, (m) => { for (const k of ["天气", "气温", "最高", "最低"]) delete m[k]; });
       await this.loadDay(f);
     }
@@ -1141,6 +1157,7 @@ export default class LifeLog extends Plugin {
   }
   async setPlace(day, place) {
     const f = await this.serial(() => this.dayFile(day));
+    await this.linksDone();
     await this.app.fileManager.processFrontMatter(f, (m) => { m.地点 = place; for (const k of ["天气", "气温", "最高", "最低"]) delete m[k]; });
     await this.loadDay(f);
     this.refresh();
@@ -1155,7 +1172,7 @@ export default class LifeLog extends Plugin {
       if (!force && (this.weatherBusy || now < (this.weatherNext || 0))) return true;
       this.weatherBusy = true;
       try {
-        const w = await fetchWeather(place);
+        const w = await fetchWeather(place, (this.data.stations ||= {}));
         if (!w) { this.weatherNext = now + 3600e3; return false; }
         l = this.data.live = { ...w, day, place, at: now };
         await this.persist();
@@ -1164,16 +1181,21 @@ export default class LifeLog extends Plugin {
     }
     const rec = this.days.get(day), f = rec && !rec.meta.天气 && this.app.vault.getFileByPath(rec.path);
     if (f && this.placeOf(day) === l.place) {
+      await this.linksDone();
       await this.app.fileManager.processFrontMatter(f, (m) => { m.地点 ||= place; m.天气 = l.text; m.气温 = l.temp; m.最高 = l.high; m.最低 = l.low; });
       await this.loadDay(f);
       this.refresh();
     }
     return true;
   }
+  // 该写还没写的：首页给个“现在写”
+  sumDue(kind) { const span = lastSpan(kind, dayOf(new Date())); return !!this.token() && this.settings[{ week: "weekly", month: "monthly", year: "yearly" }[kind]] && !this.sums.has(span.key) && sumLines(span, this.days, this.sums).n >= 3; }
   // 过完一周、一个月、一年，各写一段小结；已经有了就不再写。先月后年，年小结要用到月小结
+  // 没写成的半小时后再试，首页上说明原因
   async summaries() {
-    if (this.summing || !this.token()) return;
-    this.summing = true;
+    if (this.summing || !this.smart() || !this.token()) return;
+    this.summing = true; this.sumNext = 0; this.sumWhy = {};
+    this.refresh();
     try {
       for (const [kind, on] of [["week", "weekly"], ["month", "monthly"], ["year", "yearly"]]) {
         const span = lastSpan(kind, dayOf(new Date()));
@@ -1185,7 +1207,7 @@ export default class LifeLog extends Plugin {
           await this.folder(path.slice(0, path.lastIndexOf("/")));
           if (!(await this.app.vault.adapter.exists(path))) { await this.app.vault.create(path, text + "\n"); this.sums.set(span.key, text); }
           await this.persist();
-        } catch (e) { console.warn("[生活日志] 小结稍后再试", kind, e.message); }
+        } catch (e) { console.warn("[生活日志] 小结稍后再试", kind, e.message); this.sumWhy[kind] = e.kind || "temp"; this.sumNext = Date.now() + 30 * 60e3; }
       }
     } finally { this.summing = false; this.refresh(); }
   }

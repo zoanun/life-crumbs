@@ -8,7 +8,7 @@ import { noteSide, todoSide } from "./side.js";
 import { isAI } from "./main.js";
 import { iconOf } from "./weather.js";
 import { Lightbox } from "./lightbox.js";
-import { waiting } from "./notes.js";
+import { properName, waiting } from "./notes.js";
 import { CityModal } from "./city.js";
 
 export const VIEW = "life-log-home";
@@ -379,7 +379,7 @@ export class HomeView extends ItemView {
       add("重新判断心情和标签", "refresh-cw", () => p.reanalyze(rec, e));
       add(hasAI ? "换一张配图" : "生成配图", "image", () => p.makeImage(rec, e));
     }
-    if (e.text) add("存到资料", "folder-input", () => new NoteModal(this.app, p.kinds(), e.people[0] || "", (n) => p.toNote({ id: e.id, path: rec.path, day: rec.day }, n, undefined, true)).open());
+    if (e.text) add("存到资料", "folder-input", () => new NoteModal(this.app, p.kinds(), properName(e.text, e.people), (n) => p.toNote({ id: e.id, path: rec.path, day: rec.day }, n, undefined, true)).open());
     if (hasAI) add("去掉配图", "image-off", () => p.dropImage(rec, e));
     // 当时没勾智能填充的，以后想补就点这个
     if (e.private && p.smart()) add("智能填充", "wand-2", () => p.setPrivate(rec, e, false));
@@ -440,6 +440,12 @@ export class HomeView extends ItemView {
         if (day === today && kind === "year" && day.slice(5, 7) !== "01") continue;
         const sum = p.sums.get((day === today ? lastSpan : spanOf)(kind, day).key);
         if (sum) box(day === today ? now : then).createEl("p", { text: sum });
+        else if (day === today && p.sumDue(kind)) {
+          const w = box(now), why = p.sumWhy?.[kind];
+          const t = w.createEl("p", { text: p.summing ? "正在写…" : !why ? "还没写，打开一分钟后会自动写。" : why === "limited" ? "没有写成，今天的魔粒可能还没领或用完了。" : why === "token" ? "没有写成，魔搭 token 用不了，请到设置里检查。" : "没有写成，没连上魔搭，半小时后会再试。", cls: "ll-sub" });
+          if (!p.summing && why === "limited") p.creditLink(t, "去魔搭领魔粒");
+          if (!p.summing) w.createEl("button", { text: "现在写", cls: "ll-link" }).onclick = () => p.summaries();
+        }
       }
       const ppl = p.count("people").slice(0, 10);
       if (ppl.length) {

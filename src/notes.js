@@ -146,3 +146,8 @@ export function kinOf(text, name) {
   const m = text.match(new RegExp(`(?:^|[^\\u4e00-\\u9fa5a-zA-Z]|是|，)我(?:的|们)?(${HOME})(?:的)?(?:名字|大名|全名|真名)?(?:就是|是|叫做?|名叫|，|,|：|:)?\\s*${n}`)) || text.match(new RegExp(`${n}(?:就)?是我(?:的)?(?:亲)?(${HOME})(?![\\u4e00-\\u9fa5])`));
   return m ? whole(m[1]) : "";
 }
+// “我妈妈林秀今年…”：称呼和真名都写了，就用真名当名称，称呼当别名
+export function properName(text, people, title = people[0] || "") {
+  const real = !title || isKin(title) ? people.find((p) => !isKin(p) && (title ? whole(kinOf(text, p)) === whole(title) : kinOf(text, p))) : "", name = real || title, kin = name ? kinOf(text, name) : "";
+  return { title: name, aliases: kin && kin !== name ? [kin] : [] };
+}

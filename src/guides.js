@@ -1,11 +1,27 @@
 import { Modal } from "obsidian";
+import register from "../assets/guide/1-register.webp";
+import aliyun from "../assets/guide/2-aliyun.webp";
+import account from "../assets/guide/3-account.webp";
+import fresh from "../assets/guide/4-new.webp";
+import named from "../assets/guide/5-name.webp";
+import copy from "../assets/guide/6-copy.webp";
+import { Lightbox } from "./lightbox.js";
 
 // 各种钥匙怎么申请。步骤照官方页面写，网站改版了要跟着改
 const GIT_END = "复制生成的令牌，粘贴到插件设置的“git 令牌”里，点“测试”。";
+const INVITE = "https://modelscope.cn/register?inviteCode=%E4%BD%90%E7%BA%B3&invitorName=zoanun"; // 和说明页里的是同一个
 export const GUIDES = {
   modelscope: {
     name: "魔搭 token", open: ["打开访问令牌页面", "https://modelscope.cn/my/myaccesstoken"],
-    steps: ["注册并登录魔搭（免费），在个人信息里填邮箱并完成验证。", "点右上角的头像，选“绑定阿里云账号”，照着页面做完。阿里云账号要实名认证过，不然 token 填对了也用不了。", "打开访问令牌页面，新建一个令牌。有效期选“长期使用”，免得过期后要重填。", "复制令牌，粘贴到插件设置的“魔搭 token”里，点“测试”。"],
+    top: "这是 2026 年 12 月 28 日的教程。魔搭官网以后可能会改，如果看到的和图里不一样，请按官网现在的教程来。",
+    steps: [
+      { say: ["用", ["邀请链接", INVITE], "注册魔搭，免费。这是作者的邀请链接，你和作者都会得到一些魔粒。已经有账号的，直接登录。"], pic: register },
+      { say: "点右上角的头像，选“绑定阿里云账号”，照着页面做完。阿里云账号要实名认证过，不然 token 填对了也用不了。", pic: aliyun },
+      { say: ["打开", ["账号基础信息", "https://modelscope.cn/my/settings/account"], "，填上邮箱并完成验证。两样都做好后，会显示“已实名”和“已验证”。"], pic: account },
+      { say: "打开访问令牌页面（下面有按钮），点“新建访问令牌”，选“仅读权限令牌”。", pic: fresh },
+      { say: "名称随便填，有效期选“长期使用”，免得过期后要重填。再点“新建令牌”。", pic: named },
+      { say: "点令牌右边的复制图标，粘贴到插件设置的“魔搭 token”里，点“测试”。", pic: copy },
+    ],
     notes: ["每天登录一次魔搭，才会发当天的免费魔粒。", "魔粒按次数扣，不按字数扣。"],
     more: ["绑定阿里云账号的官方教程", "https://modelscope.cn/docs/accounts/aliyun-binding-and-authorization"],
   },
@@ -48,8 +64,14 @@ export class GuideModal extends Modal {
     const { g, contentEl: el } = this, open = g.open && [g.open[0], this.url || g.open[1]];
     this.modalEl.addClass("ll-modal", "ll-guide");
     this.titleEl.setText(`怎么申请${/^[a-z]/i.test(g.name) ? " " : ""}${g.name}`);
-    const ol = el.createEl("ol");
-    for (const s of g.steps) ol.createEl("li", { text: s });
+    if (g.top) el.createDiv({ text: g.top, cls: "ll-gnote ll-gtop" });
+    const ol = el.createEl("ol"), pics = g.steps.map((s) => s.pic).filter(Boolean);
+    // 一步是一句话；要配图就写成 { say, pic }。话里带链接的写成数组，链接是 [文字, 网址]
+    for (const s of g.steps) {
+      const li = ol.createEl("li");
+      for (const x of [s.say || s].flat(1)) if (Array.isArray(x)) li.createEl("a", { text: x[0], href: x[1] }); else li.appendText(x);
+      if (s.pic) li.createEl("button", { cls: "ll-gpic", attr: { "aria-label": "放大看图" } }, (b) => { b.createEl("img", { attr: { src: s.pic, alt: "" } }); b.onclick = () => new Lightbox(this.app, pics, pics.indexOf(s.pic)).open(); });
+    }
     const n = el.createDiv("ll-gnote");
     for (const s of [...g.notes, "它相当于一把钥匙，不要发给别人，也不要截图发出去。"]) n.createDiv({ text: s });
     if (g.more) el.createEl("p").createEl("a", { text: g.more[0], href: g.more[1] });

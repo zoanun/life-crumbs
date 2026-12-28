@@ -1,6 +1,6 @@
 import { MOODS, cleanTag, dropPics, moodsOf } from "./format.js";
 import { classify, outOfCredits } from "./models.js";
-import { KINDS, STYLE, canPolish, cleanTitle, declared, kinOf, pickKind, polished, stripDeclare } from "./notes.js";
+import { KINDS, STYLE, canPolish, cleanTitle, declared, kinOf, pickKind, polished, properName, stripDeclare } from "./notes.js";
 
 const BASE = "https://api-inference.modelscope.cn/v1/";
 export class AIError extends Error {
@@ -12,7 +12,7 @@ const SYSTEM = (tags, titles, force, todos, kinds) => `你在帮用户整理生�
 {"moods":[],"tags":[],"people":[],"visual":0,"image_prompt":"","note":null,"act":[],"find":""}
 - moods：从 ${Object.keys(MOODS).join("、")} 里选。通常只选一个；只有原文里明显有两种不同的心情（比如一件事开心、另一件事难过）才选两个，重的放前面。看不出来就选 平静。
 - tags：1 到 3 个简短中文标签，概括事情本身，不写心情。意思相同就用已有标签：${tags.join("、") || "（暂无）"}。
-- people：原文里明确提到的具体的人，用原文称呼，如 妈妈、小林；没有就空数组，不写“我”“她”“同事们”。
+- people：原文里明确提到的具体的人，用原文称呼，如 妈妈、小林；同一个人既写了称呼又写了名字，两个都写，如“我妈妈林秀” → ["妈妈","林秀"]；没有就空数组，不写“我”“她”“同事们”。
 - visual：0 到 10，这条日志适合配一张图的程度。有风景、食物、场景就高，琐事和纯情绪就低。
 - image_prompt：一句中文画面描述，必须写，平淡的事也要写：从内容里挑一件看得见的东西或场景来画，比如一碗饭、一部手机、下班路上。画面要贴着原文的具体细节：原文写到的东西、数量、颜色、时间、天气都照着写，不要换成别的，也不要编原文没有的数字。
   - 原文有具体数字，而且现实里会显示在某样东西上（血糖仪、体重秤、体温计、血压计、钟表、手环、温度计等），就把那样东西放在画面近处当主体，写明屏幕上显示的数字，数字用引号括起来，和原文一字不差，如：桌上一台血糖仪的特写，屏幕上清楚地显示数字“7.2”。有好几个数字时只选最新、最重要的那一个。
@@ -20,7 +20,8 @@ const SYSTEM = (tags, titles, force, todos, kinds) => `你在帮用户整理生�
   - 密码、验证码、电话、证件号、卡号和金额不要写进画面。
   - 原文提到的书名、店名、蛋糕上的祝福、路牌这类现实里看得见的短文字，可以画出来：写明在什么东西上，用引号括起来，和原文一字不差，不超过 10 个字，如：蛋糕上写着“生日快乐”。原文没有的字不要写，不写人名；引号只用来括要画出来的字。以景物为主，人物只用远景或背影。
 - note：整条内容纯粹是在介绍、解说一个人、一件物品或一个概念时，写 {"kind":"${kinds.join("|")}","title":"名称","aliases":[],"text":"整理好的正文"}，否则写 null。人物只放人，自己养的动物用 宠物。kind 只能从这几个里选最合适的，不要自己造；只有用户明说要放到某个还没有的分类（如“放到餐厅类”），才写那个新名字。
-  - 只要讲到今天发生的事、我做了什么、我的心情、计划或待办，就写 null；同时介绍好几个对象也写 null；拿不准写 null。
+  - 只要讲到今天发生的事、我做了什么、我的心情、计划或待办，就写 null；同时介绍好几个对象也写 null；拿不准写 null。但整条都在交代某一个人的长期情况（身世、病史、治疗经过、习惯），写了名字的，就算提到以前做过的事、带一两句感受，也算介绍，要写 note。
+  - 原文既写了称呼又写了名字的，title 用名字，称呼放进 aliases。例：“我妈妈林秀去年查出高血压，一直在吃药，挺担心她的” → {"kind":"人物","title":"林秀","aliases":["妈妈"]}；“今天陪妈妈去医院，有点累” → null。
   - title 用原文里的称呼，只写名称本身。说的是已有资料里的同一个对象，就用已有名称：${titles.map((t) => (t.aliases?.length ? `${t.title}（又叫 ${t.aliases.join("、")}）` : t.title || t)).join("、") || "（暂无）"}。
   - aliases：只有原文明确说两个名字是同一个对象时才写另一个名字，title 用更完整、更正式的那个。整句只是在说明“甲就是乙”“甲也叫乙”，也算介绍，要写 note。说了自己家人的名字也一样：“我姐姐是林雪” → {"kind":"人物","title":"林雪","aliases":["姐姐"],"text":"林雪是我的姐姐。"}；别人的家人（“小王的姐姐是李梅”）不写别名。没有明说就写空数组，不要因为名字相像就自己猜。
   - text 是整理后要存进资料的全文：${STYLE}。原来的分段、清单和网址都留着，不要压缩成摘要；“存到资料”这类吩咐不用写进去。如“小林属兔，哦不对，属龙哈” → “小林属龙。”
@@ -67,6 +68,7 @@ export function parseAnalysis(raw, text, titles = [], force = false, kinds = KIN
   let note = kind && title && (force || real(title))
     ? { kind: known2, ...extra, title, aliases: [...new Set(arr(j.note.aliases).map(cleanTitle))].filter((a) => a.length > 1 && a !== title && real(a)).slice(0, 3) } : null;
   if (force) note = note ? { ...note, force } : { kind: known2, ...extra, title: title || cleanTitle(stripDeclare(text).split(/[，。！？,!?\n]/)[0]).slice(0, 15) || "未命名", aliases: [], force, guess: true };
+  if (note?.kind === "人物") { const n = properName(stripDeclare(text), arr(j.people).map(cleanTitle).filter((p) => p && text.includes(p)), note.title); if (n.title !== note.title) { note.title = n.title; note.aliases = note.aliases.filter((a) => a !== n.title); } }
   const kin = note?.kind === "人物" ? kinOf(stripDeclare(text), note.title) : "";
   if (kin && kin !== note.title && !note.aliases.includes(kin)) note.aliases = [kin, ...note.aliases].slice(0, 3);
   if (note && clean) note.clean = clean;

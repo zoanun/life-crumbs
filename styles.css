@@ -415,3 +415,9 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-siderow>span:first-child{min-width:0;overflow-wrap:anywhere}.ll-siderow>.ll-sub{flex:none;max-width:62%;font-size:12px;text-align:right}
 .lifelog.lifelog .ll-ppl .ll-link.ll-red:not([aria-pressed=true]){color:var(--text-error)}
 .is-phone .lifelog.lifelog .ll-siderow{min-height:40px}
+.ll-modal .ll-also { margin-top: 12px; align-items: center; }
+.ll-modal .ll-also > span { flex: none; }
+.ll-modal .ll-also > input { flex: 1; min-width: 0; }
+.ll-guide .ll-gtop { margin: 0 0 16px; }
+.ll-guide .ll-gpic { display: block; width: fit-content; max-width: 100%; height: auto; margin: 8px 0 4px; padding: 0; border: 1px solid var(--background-modifier-border); border-radius: 8px; box-shadow: none; background: none; overflow: hidden; cursor: zoom-in; }
+.ll-guide .ll-gpic img { display: block; max-width: 100%; max-height: 300px; }

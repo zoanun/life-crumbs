@@ -67,7 +67,8 @@ There is no telemetry, and the author runs no server. The plugin only connects t
 | Web pages found by the search, official sites first | An entry asks for something to be looked up | Nothing from your journal; it only opens the page |
 | Baidu, `qianfan.baidubce.com` | A Baidu key is set, and either Baidu is the chosen search engine or AnySearch is unavailable; same occasions as above | The search words and your Baidu key |
 | Image addresses returned by ModelScope | Downloading a finished picture | Nothing |
-| Weather, `open-meteo.com` | You have chosen a city | The coordinates of that city. Your location is never read. |
+| Weather, `weather.cma.cn` (China Meteorological Administration) | You have chosen a city | The number of the weather station nearest to that city. Your location is never read. |
+| Weather, `open-meteo.com` | You look at the weather of a past day, or the service above is unavailable | The coordinates of that city |
 | Your own Git server | **git 同步** is turned on: at startup, about a minute after you stop writing, at the interval you choose, and when you sync manually | The files Git tracks in your vault |
 
 - The ModelScope token and the Git token are kept in Obsidian's secret storage on each device. They are not written to your notes or synced.
@@ -101,4 +102,4 @@ node scripts/notices.mjs   # Updates the third-party notices
 
 ## License
 
-[MIT](LICENSE). See [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt) for the bundled libraries. Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Names and coordinates of Chinese administrative divisions were compiled from Alibaba Cloud DataV data.
+[MIT](LICENSE). See [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt) for the bundled libraries. Weather data by the [China Meteorological Administration](https://weather.cma.cn) and [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Names and coordinates of Chinese administrative divisions were compiled from Alibaba Cloud DataV data.

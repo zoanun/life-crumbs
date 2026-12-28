@@ -4,7 +4,7 @@ import { honest, runAgent } from "../src/agent.js";
 import { addTodo, blank } from "../src/todos.js";
 import { any, baidu, fit72, likeOfficial, lookUp, pageText, readPage, webSearch } from "../src/search.js";
 import { parseAnalysis } from "../src/ai.js";
-import { applyMerge, dropFix, isKin, kinOf, namedKind, planText, polished } from "../src/notes.js";
+import { applyMerge, dropFix, isKin, kinOf, properName, namedKind, planText, polished } from "../src/notes.js";
 import { unionMerge } from "../src/git.js";
 import { Queue } from "../src/queue.js";
 import * as F from "../src/format.js";
@@ -112,6 +112,15 @@ test("存资料前整理成书面语：多了数字、丢了网址、删太多�
   assert.equal(polished("小林属龙。", "小林属兔，哦不对，属龙哈"), "小林属龙。"); assert.equal(polished("生于1990年", "小林属兔"), ""); assert.equal(polished("官网可查", "看 https://a.cn/x 就行"), "");
   assert.equal(polished("看 https://b.cn", "看官网"), ""); assert.equal(polished("短", "很长的话".repeat(30)), ""); assert.equal(polished("甲", "| a | b |"), ""); assert.equal(polished(null, "甲"), "");
   const a = (text) => parseAnalysis(JSON.stringify({ moods: ["平静"], note: { kind: "人物", title: "小林", text } }), "小林属兔，哦不对，属龙哈").note; assert.equal(a("小林属龙。").clean, "小林属龙。"); assert.equal(a("小林 30 岁").clean, undefined);
+});
+test("称呼和真名都写了：用真名当名称，称呼当别名", () => {
+  const t = "我妈妈林秀今年6月查出高血压，不知道怎么办";
+  assert.deepEqual(properName(t, ["妈妈", "林秀"]), { title: "林秀", aliases: ["妈妈"] });
+  assert.deepEqual(properName("今天陪妈妈和林秀吃饭", ["妈妈", "林秀"]), { title: "妈妈", aliases: [] });
+  assert.deepEqual(properName("我爸爸林山和妈妈都来了", ["妈妈", "林山"]), { title: "妈妈", aliases: [] });
+  assert.deepEqual(properName("没提到人", []), { title: "", aliases: [] });
+  const n = parseAnalysis('{"moods":["焦虑"],"people":["妈妈","林秀"],"note":{"kind":"人物","title":"妈妈","aliases":["林秀"],"text":""}}', t).note;
+  assert.deepEqual([n.title, n.aliases], ["林秀", ["妈妈"]]);
 });
 test("家人的称呼当别名：我姐姐是谁、谁是我姐都认；别人的家人、同学同事不算", () => {
   for (const x of ["我姐姐是林雪", "林雪是我姐", "我姐林雪，属兔", "嗯，我的姐姐叫林雪", "我姐姐的名字叫林雪"]) assert.equal(kinOf(x, "林雪"), "姐姐", x);

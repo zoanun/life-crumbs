@@ -7,6 +7,7 @@ import * as F from "../src/format.js";
 import { rankChat, ModelBook, classify, outOfCredits, IMAGE_MODELS } from "../src/models.js";
 import { ModelScope, AIError, parseAnalysis } from "../src/ai.js";
 import { Queue } from "../src/queue.js";
+import { pickStation, readCma } from "../src/station.js";
 
 const E = (o) => F.blankEntry({ time: "21:10", id: "log-20261223-211000", ...o });
 
@@ -356,4 +357,17 @@ test("测试魔搭：好用返回空；token 错马上停；没魔粒说得清�
   assert.deepEqual(await run([good]), [null, false, 1]); assert.deepEqual(await run([err(500, "x"), good]), [null, false, 2]);
   assert.deepEqual(await run([err(401, "Authentication failed")]), ["token", false, 1]); assert.deepEqual(await run(["断"]), ["network", false, 1]);
   assert.deepEqual(await run([err(402, "no credits")]), ["limited", true, 1]); assert.deepEqual(await run([err(429, "Too many requests")]), ["limited", false, 3]);
+});
+test("天气按地点挑气象站：同名的不认错，没有自己的站就用附近的，山顶的不用", () => {
+  const list = [["57494", "武汉", "中国", 1, 30.6, 114.05], ["57491", "黄陂", "中国", 3, 30.87, 114.37], ["54324", "朝阳", "中国", 2, 41.55, 120.43], ["54433", "朝阳", "中国", 3, 39.95, 116.5], ["58531", "屯溪", "中国", 2, 29.72, 118.28], ["58437", "黄山", "中国", 3, 30.13, 118.15]];
+  const at = (p) => pickStation(list, findArea(p));
+  assert.equal(at("武汉"), "57494"); assert.equal(at("武汉 洪山区"), "57494"); assert.equal(at("武汉 黄陂区"), "57491");
+  assert.equal(at("朝阳"), "54324"); assert.equal(at("北京 朝阳区"), "54433"); assert.equal(at("黄山"), "58531"); assert.equal(at("拉萨"), null);
+});
+test("气象局的天气：白天晚上各用各的，日子对不上或数不对就不用", () => {
+  const d = { now: { temperature: -0.4 }, daily: [{ date: "2026/12/28", high: -1, low: -5, dayText: "晴", nightText: "多云" }] };
+  assert.deepEqual(readCma(d, new Date(2026, 11, 28, 9)), { text: "晴", temp: 0, high: 0, low: -5 });
+  assert.equal(readCma(d, new Date(2026, 11, 28, 21)).text, "多云");
+  assert.equal(readCma(d, new Date(2026, 11, 29, 9)), null);
+  assert.equal(readCma({ ...d, now: { temperature: 9999 } }, new Date(2026, 11, 28, 9)), null); assert.equal(readCma({}, new Date()), null);
 });
