@@ -8,7 +8,7 @@ import { noteSide, todoSide } from "./side.js";
 import { isAI } from "./main.js";
 import { iconOf } from "./weather.js";
 import { Lightbox } from "./lightbox.js";
-import { properName, waiting } from "./notes.js";
+import { noMarks, properName, waiting } from "./notes.js";
 import { CityModal } from "./city.js";
 
 export const VIEW = "life-log-home";
@@ -207,7 +207,7 @@ export class HomeView extends ItemView {
     const el = this.left, groups = new Map(this.plugin.kinds().map((k) => [k, []]));
     el.empty(); this.ro.disconnect(); this.st = null;
     for (const [path, l] of this.plugin.notes) { const k = path.split("/")[1]; if (path.split("/").length > 2) groups.set(k, [...(groups.get(k) || []), { path, l }]); }
-    const ws = words(this.pageWords || ""), plain = (l) => [l.body.replace(/^- /gm, "").replace(/!\[\[[^\]]+\]\]|\[\[[^\]|]*\/附件\/[^\]|]+\|([^\]]*)\]\]/g, "$1"), ...l.records.map((x) => x.text)].join(" ").replace(/\s+/g, " ").trim();
+    const ws = words(this.pageWords || ""), plain = (l) => [noMarks(l.body).replace(/^- /gm, "").replace(/!\[\[[^\]]+\]\]|\[\[[^\]|]*\/附件\/[^\]|]+\|([^\]]*)\]\]/g, "$1"), ...l.records.map((x) => x.text)].join(" ").replace(/\s+/g, " ").trim();
     // 名称、别名、类别、内容里都有这些词才算
     const hit = (k, { path, l }) => { const hay = [k, path.slice(path.lastIndexOf("/") + 1, -3), ...l.aliases, plain(l)].join("\n").toLowerCase(); return ws.every((w) => hay.includes(w)); };
     for (const [k, all] of groups) {

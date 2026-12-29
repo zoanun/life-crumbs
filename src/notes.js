@@ -1,4 +1,4 @@
-import { fileName, isPic, picsIn } from "./format.js";
+import { dropPics, fileName, isPic, picsIn } from "./format.js";
 
 // 资料：把纯介绍性的记录存成 资料/类别/名称.md，一条一段，同名的往后加
 // 分类：这四个是默认的，“资料”下面用户自己建的文件夹也算（见 main.js 的 kinds）
@@ -82,7 +82,11 @@ export const waiting = (n) => n.records.filter((r) => !r.private);
 // 新内容：资料是空的就直接当正文，否则先排在后面等合并。私密的单独放着，永远不参与合并
 export function putRecord(n, r) {
   if (n.records.some((x) => x.id === r.id)) return n;
-  return !r.private && !n.body && !waiting(n).length ? { ...n, body: bodyOf(r) } : { ...n, records: [...n.records, r] };
+  if (r.private || n.body || waiting(n).length) return { ...n, records: [...n.records, r] };
+  // 既有用户自己说的，又有网上查到的：自己说的先当正文，查到的等着合并进来
+  const all = r.text.split("\n"), web = all.filter((l) => NET.test(l) || SRC.test(l)), own = all.filter((l) => !web.includes(l));
+  if (web.length && own.some((l) => l.trim())) return { ...n, body: bodyOf({ ...r, text: own.join("\n") }), records: [...n.records, { ...r, text: web.join("\n"), images: [] }] };
+  return { ...n, body: bodyOf(r) };
 }
 
 const grams = (s) => { const t = s.replace(/[\s，。、；：！？,.;:!?\-—()（）“”"']/g, ""); return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)); };
@@ -94,15 +98,74 @@ function plainFacts(list, { kind, names = [] } = {}) {
   const all = [...new Set(list.map(dropFix))], left = kind ? all.filter((s) => !onlyKind(s, kind, names)) : all;
   return left.length ? left : all;
 }
-// 套用 AI 的合并结果。旧正文里没被新内容或冲突日志覆盖到的句子补回来，免得悄悄丢失
-export function applyMerge(n, { facts, conflicts }, about) {
-  const used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => [...picsIn(r.text), ...r.images].map(embed))])];
-  const have = new Set(grams([...facts, ...conflicts.map((c) => `${c.what}${c.old}`)].join("|")));
-  const lost = n.body.split("\n").filter((l) => l.trim() && !IMG.test(l)).flatMap((l) => l.replace(/^\s*[-*] /, "").match(/[^。；！？]*[。；！？]|[^。；！？]+$/g) || []).map((x) => x.trim().replace(/[。；]$/, "")).filter((x) => { const g = grams(x); return g.length > 1 && g.filter((y) => have.has(y)).length / g.length < 0.4; });
+// 来源：网上查到的每条后面带“（[网上](网址)）”，没带的就是用户自己说的；两边说法不同的写成一条，都留着
+const NET = /\s*（\[网上\]\((\S+?)\)）\s*$/, SRC = /^\s*(?:[-*] )?来源：\s*\[[^\]]*\]\(/, SPLIT = /^.{1,24}有不同说法：/;
+export const fromWeb = (text, url) => `${text}（[网上](${url})）`;
+export const noMarks = (body) => body.split("\n").filter((l) => !SRC.test(l)).map((l) => l.replace(NET, "")).join("\n");
+const sources = (text) => text.split("\n").filter((l) => SRC.test(l)).flatMap((l) => l.match(/\[[^\]]*\]\([^)\s]+\)/g) || []);
+// 把正文和等待合并的新内容拆成一条条，编上号，写明是谁说的。以前查的没有逐条标来源，分不清，叫“原有”
+export function noteItems(n) {
+  const old = n.body.split("\n").some((l) => SRC.test(l)) && !n.body.split("\n").some((l) => NET.test(l)), out = [];
+  const add = (text, day) => { for (const l of text.split("\n")) {
+    if (!l.trim() || IMG.test(l) || SRC.test(l)) continue;
+    const raw = l.trim().replace(/^[-*] /, ""), url = raw.match(NET)?.[1] || "";
+    out.push({ n: out.length + 1, day, raw, text: raw.replace(NET, ""), url, who: SPLIT.test(raw) ? "两种说法" : url ? "网上" : old && !day ? "原有" : "我说的" });
+  } };
+  add(n.body, "");
+  for (const r of waiting(n)) add(dropPics(r.text), r.day);
+  return out;
+}
+const share = (s, have) => { const g = grams(s); return g.length ? g.filter((y) => have.has(y)).length / g.length : 0; };
+const SAID = { 我说的: "我说的是", 原有: "原来写的是", 两种说法: "原来写的是", 网上: "网上查到的是" };
+// 套用 AI 的合并结果。没写进去的话由程序补回来，免得悄悄丢失
+export function applyMerge(n, { facts, conflicts }, about = {}) {
+  const items = noteItems(n), used = waiting(n), day = used.at(-1)?.day || "", imgs = [...new Set([...n.body.split("\n").filter((l) => IMG.test(l)), ...used.flatMap((r) => [...picsIn(r.text), ...r.images].map(embed))])];
+  const at = (k) => items.find((x) => x.n === Number(k)), near = (t) => { const g = new Set(grams(t)), best = items.map((x) => [share(x.text, g), x]).sort((a, b) => b[0] - a[0])[0]; return best?.[0] > 0.2 ? best[1] : undefined; };
+  let told = false; // 魔搭有没有说明每条是从哪来的
+  let list = facts.map((f) => {
+    const text = (typeof f === "string" ? f : f.text).replace(NET, ""), from = (f.from || []).map(at).filter(Boolean);
+    if (from.length) told = true;
+    return { text, from: from.length ? from : [near(text)].filter(Boolean) };
+  });
+  const log = [], both = [];
+  conflicts = conflicts.filter((c) => !(c.a && c.a === c.b)); // 以前记过的“不同说法”又报一遍，不算
+  for (const c of conflicts) {
+    const a = at(c.a) || items.find((x) => x.text.includes(c.old)), b = at(c.b) || items.find((x) => x !== a && x.text.includes(c.new));
+    if (a && b && (a.who === "网上") !== (b.who === "网上")) {
+      const [me, net, x, y] = b.who === "网上" ? [a, b, c.old, c.new] : [b, a, c.new, c.old];
+      both.push(fromWeb(`${c.what}有不同说法：${SAID[me.who]}“${x}”；网上查到的是“${y}”`, net.url));
+    } else log.push(`- ${day} ${c.what}：${c.old} → ${c.new}`);
+  }
+  const mine = (f) => !f.from.length || f.from.some((x) => x.who !== "网上"), extra = conflicts.map((c) => `${c.what}${c.old}|${c.new}`).join("|");
+  const hold = list.filter(mine).map((f) => f.text).join("|") + "|" + extra, any = list.map((f) => f.text).join("|") + "|" + extra, inHold = new Set(grams(hold)), inAny = new Set(grams(any));
+  const cited = new Set([...list.flatMap((f) => f.from), ...conflicts.flatMap((c) => [at(c.a), at(c.b)])]);
+  for (const x of items) {
+    const web = x.who === "网上", have = web ? inAny : inHold, words = web ? any : hold;
+    if (x.who === "两种说法") { if (!cited.has(x) && share(x.text, inAny) < 0.6) list.push({ text: x.text, from: [x] }); continue; }
+    if (x.day && !told) continue;
+    if (x.day && !cited.has(x)) { if (web ? share(x.text, inAny) < 0.4 : share(x.text, inHold) < 0.6 || !honest(x.text, words)) list.push({ text: x.text, from: [x] }); continue; }
+    for (const s of x.text.match(/[^。；！？]*[。；！？]|[^。；！？]+$/g) || []) {
+      const t = s.trim().replace(/[。；]$/, "");
+      if (grams(t).length > 1 && (share(t, have) < (x.day ? 0.15 : 0.4) || (!web && !honest(t, words)))) list.push({ text: t, from: [x] });
+    }
+  }
+  const keep = new Set(plainFacts(list.map((f) => f.text), about)), lines = [];
+  for (const f of list) {
+    const text = dropFix(f.text), real = f.from.filter((x) => x.who !== "两种说法");
+    if (keep.has(text)) lines.push(f.from.length && !real.length ? f.from[0].raw : real.length && real.every((x) => x.who === "网上") ? fromWeb(text, real[0].url) : text);
+  }
+  const src = new Map([n.body, ...used.map((r) => r.text)].flatMap(sources).map((l) => [l.slice(l.lastIndexOf("](")), l]));
   return {
-    ...n, body: [...plainFacts([...facts, ...lost], about).map((f) => `- ${f}`), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
-    conflicts: [...n.conflicts, ...conflicts.map((c) => `- ${day} ${c.what}：${c.old} → ${c.new}`)], records: n.records.filter((r) => r.private),
+    ...n, body: [...[...new Set([...lines, ...both])].map((f) => `- ${f}`), ...(src.size ? [`- 来源：${[...src.values()].join("、")}`] : []), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
+    conflicts: [...n.conflicts, ...log], records: n.records.filter((r) => r.private),
   };
+}
+
+// 原文里哪几句既不是在叫人去查，也没写进 own。宁可多报，不能漏
+const ASK = /呼叫|智能填充|联网|上网|网上|帮我|帮忙|麻烦|给我|查一?[查下]|查询|查找|搜索|搜一?[搜下]|找一?[找下]|一下|填充|填写|补充|补全|完善|整理|资料库?|信息|内容|介绍|存到|存进|放到|放进|写到|写进|记到|关于|这个|那个|了解|知道|然后|顺便|他|她|它|我|请|想|要|查|搜|找|填|补|存|放|到|里|进|把|的|是|和|并|再|用|写|吧|啊|哦|下|个|去/g;
+export function leftOut(text, own, names = [], need = 0.4) {
+  const have = new Set(grams(own.join("|"))), all = own.join("|"), bare = (s) => names.filter((x) => x.length > 1).sort((a, b) => b.length - a.length).reduce((t, x) => t.replace(new RegExp(escRe(x), "gi"), ""), s);
+  return dropPics(text).split(/[。！？!?；;，,\n]/).map((s) => s.trim()).filter((s) => bare(s).replace(ASK, "").replace(/[\s\p{P}\p{S}]/gu, "").length > 2 && (share(bare(s), have) < need || !honest(s, all)));
 }
 
 // 整理资料前问用户的话。ids 是要动的几份（路径），后面是整理成什么样
@@ -122,7 +185,7 @@ export function getAliases(content) {
 }
 
 // ---------- 整理成书面语 ----------
-export const STYLE = "用简洁、正式的书面语。去掉“嗯、那个、就是说、哈、吧、啊、呢”这类语气词和口头禅；说错又改口的，只写最后改定的说法，不写改口的过程。意思、名称、数字照原文，数字的写法也不变，不补充、不评价";
+export const STYLE = "用简洁、正式的书面语。去掉“嗯、那个、就是说、哈、吧、啊、呢”这类语气词和口头禅；说错又改口的，只写最后改定的说法，不写改口的过程。意思、名称、数字照原文，数字的写法也不变，不补充、不评价。说到用户本人就写我，不加引号";
 // 事实里的数字必须在材料里出现过，不然就是编的
 export const honest = (fact, material) => (fact.match(/\d+(?:[.,]\d+)*/g) || []).every((n) => material.replace(/,/g, "").includes(n.replace(/,/g, "")));
 const URLS = /https?:\/\/[^\s)\]}>"']+/g;

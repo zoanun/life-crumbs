@@ -16,7 +16,7 @@ import { AutoSync } from "./autosync.js";
 import { lastSpan, sumKey, sumLines, sumPath } from "./sums.js";
 import { getRemote, gitClutter, parseRemote, setRemote, syncRepo, tidyRepo, testRemote } from "./git.js";
 import { toast } from "./toast.js";
-import { KINDS, NOTE_DIR, applyMerge, called, cleanTitle, declared, dropFix, getAliases, isKin, isMedia, joinNote, mentions, planText, putRecord, shortAlias, splitNote, stripDeclare, waiting } from "./notes.js";
+import { KINDS, NOTE_DIR, applyMerge, noteItems, called, cleanTitle, declared, dropFix, getAliases, isKin, isMedia, joinNote, mentions, planText, putRecord, shortAlias, splitNote, stripDeclare, waiting } from "./notes.js";
 import { AskModal, CaptureModal, ConfirmModal, InputModal } from "./modals.js";
 import { runAgent } from "./agent.js";
 import { lookUp, readPage, webSearch } from "./search.js";
@@ -774,7 +774,7 @@ export default class LifeLog extends Plugin {
       if (!away) await this.folder(dir);
       const had = vault.getFiles().find((f) => f.path.toLowerCase() === want.toLowerCase()), file = had || (await vault.create(want, `---\n类型: ${kind}\n---\n`));
       const before = had ? await vault.read(had) : null;
-      await vault.process(file, (c) => joinNote(putRecord(splitNote(c), { day: job.day, time: e.time, id: e.id, text: fill?.text ?? (neat ? dropFix(clean) : stripDeclare(e.text)), images: fill?.keep ? [] : [...(neat ? picsIn(e.text) : []), ...e.images, ...e.files], private: e.private })));
+      await vault.process(file, (c) => joinNote(putRecord(splitNote(c), { day: job.day, time: e.time, id: e.id, text: fill?.text ?? (neat ? dropFix(clean) : stripDeclare(e.text)), images: fill?.keep ? [] : [...(neat || fill ? picsIn(e.text) : []), ...e.images, ...e.files], private: e.private })));
       if (!fill?.keep) { this.queue.remove(e.id, "image"); this.data.hashes[e.id] = hash(""); }
       let moved = !!fill?.keep;
       if (!moved) await this.change(job.path, e.id, (x) => {
@@ -1022,8 +1022,8 @@ export default class LifeLog extends Plugin {
     if (!f) return;
     const key = (n) => JSON.stringify([n.body, waiting(n).map((r) => [r.id, r.text])]), n = splitNote(await this.app.vault.read(f)), recs = waiting(n);
     if (!recs.length) return;
-    const plain = n.body.split("\n").filter((l) => !isMedia(l)).join("\n").trim();
-    const res = plain ? await this.ai.merge(f.path.split("/")[1], f.basename, plain, recs, this.namesOf(f.path).slice(1)) : { facts: recs.map((r) => r.text), conflicts: [] };
+    // 全是新内容、又是同一个来源的，不用问魔搭
+    const items = noteItems(n), res = items.some((x) => !x.day) || new Set(items.map((x) => x.who)).size > 1 ? await this.ai.merge(f.path.split("/")[1], f.basename, items, this.namesOf(f.path).slice(1)) : { facts: items.map((x) => ({ text: x.text, from: [x.n] })), conflicts: [] };
     let moved = false;
     await this.app.vault.process(f, (c) => {
       const now = splitNote(c);
@@ -1034,7 +1034,7 @@ export default class LifeLog extends Plugin {
     const after = hash(await this.app.vault.read(f));
     for (const r of recs) if (this.data.undo[r.id]) this.data.undo[r.id].after = recs.length === 1 ? after : "";
     await this.loadDay(f);
-    if (res.conflicts.length) new Notice(`${f.basename} 的资料有更新：\n${res.conflicts.map((x) => `${x.what}：${x.old} → ${x.new}`).join("\n")}`, 8000);
+    if (res.conflicts.length) new Notice(`${f.basename} 的资料里，有几处说法不一样，都记下来了：\n${res.conflicts.map((x) => `${x.what}：${x.old} / ${x.new}`).join("\n")}`, 8000);
     this.refresh();
   }
   noteFile(rec, e) { return this.app.metadataCache.getFirstLinkpathDest(e.note, rec.path) || this.app.vault.getFileByPath(`${e.note}.md`); }

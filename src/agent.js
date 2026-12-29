@@ -1,6 +1,6 @@
 // 小助手：把日志交给魔搭，由它决定调用哪个工具（查资料、存资料、整理资料、加待办、改待办）。
 // 这里只收集要做的改动，全部想好了才交给外面一次写进文件；中途断了什么都没改，可以放心重来
-import { KINDS, STYLE, cleanTitle, honest, mentions, pickKind } from "./notes.js";
+import { KINDS, STYLE, cleanTitle, fromWeb, honest, leftOut, mentions, pickKind } from "./notes.js";
 import { STATUS, WEIGHTS, addTodo, cleanRepeat, cleanTime, dayOf, editTodo, isOpen, newId, oneLine, setStatus, showRepeat, skipTodo, twin } from "./todos.js";
 
 const ROUNDS = 6, SEARCHES = 4, READS = 3, ROOM = 24000, WD = "日一二三四五六";
@@ -21,10 +21,11 @@ const NOTE_TOOLS = (kinds) => [
   tool("read_page", "打开某一条材料的网页，读正文。只有摘要、又需要它的内容时才用", { n: { type: "integer", description: "材料编号" } }, ["n"]),
   tool("save_note", "把查到的内容整理好存进资料库。必须先查过", {
     kind: { type: "string", enum: kinds }, title: S("名称，用最常见的写法"), aliases: { ...IDS, description: "材料里写明的别名、外文名，最多 3 个" },
-    facts: { ...IDS, description: "5 到 12 条，每条一句话、一件事，用简体中文。只写材料里有的，不补充、不推测、不评价" },
+    own: { ...IDS, description: "用户自己在日志里说的、关于它的内容，每条一句话，意思和数字照原文，一件都不能漏，和材料不一样也照写。如“他给我看病十年了，帮我查一下他”，这里写“他给我看病十年了”（把“他”换成名称）。只是叫你去查的话不写；没有就写空数组" },
+    facts: { type: "array", items: { type: "object", properties: { text: { type: "string" }, n: { type: "integer", description: "这句话出自哪条材料的编号" } }, required: ["text", "n"] }, description: "查到的内容，5 到 12 条，每条一句话、一件事，用简体中文。只写材料里有的，不补充、不推测、不评价" },
     used: { type: "array", items: { type: "integer" }, description: "用到的材料编号" },
     whole: WHOLE,
-  }, ["kind", "title", "facts", "used", "whole"]),
+  }, ["kind", "title", "own", "facts", "used", "whole"]),
   tool("not_found", "查过了，没有可靠的内容，或分不清用户要的是哪一个", { reason: S("一句话告诉用户原因") }, ["reason"]),
 ];
 const SORT_TOOLS = (kinds) => [
@@ -53,6 +54,7 @@ const SYSTEM = ({ fill, sort, todo, now, list, titles, near, kinds, direct }) =>
 - 先用官网的内容。“可能是官网”是程序猜的，自称官网的也可能是假的，要看网址和正文。没有官网（如历史人物、概念），或官网没写清楚，再用别的网站，挑靠谱的，不用论坛和广告。
 - 主要写它是什么、谁做的、有什么用、有什么特点，不写价格促销和下载按钮这类网页上的杂项。
 - 只说了一个名字、又有好几个意思时，选大多数人最可能指的那个，并在第一条写清楚它是什么。
+- 用户自己说的写进 own，查到的写进 facts，两边分开，不要用查到的改用户说的。
 - 材料够写就马上 save_note，不要为了更全再去搜。查不到可靠内容就 not_found。绝对不能凭自己的记忆写。
 - 已有的资料：${titles.join("、") || "（暂无）"}。说的是同一个对象就用已有的名称。` : ""}${sort ? `
 
@@ -90,7 +92,7 @@ export async function runAgent({ text, want, find = "", todos = [], titles = [],
   const near = want.includes("sort") ? notes.filter((n) => [n.title, ...n.aliases].some((x) => mentions(text, x))).slice(0, 20).map((n, i) => ({ ...n, no: `n${i + 1}`, body: oneLine(n.body, 80) })) : [], sort = near.length > 0;
   if (want.includes("sort") && !sort) { out.missed = "没看出说的是哪一份，把资料的名称写上再说一次"; if (!fill && !todo) return out; }
   const open = todos.filter(isOpen).slice(0, 80), pages = [];
-  let list = todos, searches = 0, reads = 0, why = "", nudged = false;
+  let list = todos, searches = 0, reads = 0, why = "", nudged = false, asked = false;
   const act = (op, say) => { list = op(list, now); out.ops.push(op); out.did.push(say); };
   const said = (q) => flat(q).length > 1 && flat(text).includes(flat(q));
   const times = (a) => { const o = {}; for (const k of ["plan", "due"]) if (cleanTime(a[k])) o[k] = cleanTime(a[k]); if (cleanRepeat(a.repeat)) o.repeat = cleanRepeat(a.repeat); if (["高", "中", "低"].includes(a.level)) o.level = a.level; if (WEIGHTS.includes(a.weight)) o.weight = a.weight; if (oneLine(a.note)) o.note = oneLine(a.note, 300); return o; };
@@ -127,12 +129,17 @@ export async function runAgent({ text, want, find = "", todos = [], titles = [],
     save_note(a) {
       const used = [...new Set((Array.isArray(a.used) ? a.used : []).map(Number))].map((n) => pages[n - 1]).filter(Boolean), title = cleanTitle(a.title), material = pages.map((p) => `${p.title}\n${p.text}`).join("\n");
       if (!pages.length || !used.length) return "没有存：要先查到材料，并写明用了哪几条";
-      const facts = [...new Set((Array.isArray(a.facts) ? a.facts : []).filter((x) => typeof x === "string").map((x) => oneLine(x, 300).replace(/^[-*•#]+ ?/, "")).filter((x) => x && honest(x, material)))].slice(0, 12);
+      const link = (p) => p.url.replace(/\s/g, encodeURIComponent).replace(/\(/g, "%28").replace(/\)/g, "%29");
+      const facts = [...new Set((Array.isArray(a.facts) ? a.facts : []).map((x) => (typeof x === "string" ? { text: x } : x)).filter((x) => typeof x?.text === "string").map((x) => ({ text: oneLine(x.text, 300).replace(/^[-*•#]+ ?/, ""), page: pages[Number(x.n) - 1] || used[0] })).filter((x) => x.text && honest(x.text, material)).map((x) => fromWeb(x.text, link(x.page))))].slice(0, 12);
       if (!title || !facts.length) return "没有存：名称或内容是空的，或者内容和材料对不上";
       const aliases = [...new Set((Array.isArray(a.aliases) ? a.aliases : []).map(cleanTitle))].filter((x) => x.length > 1 && x !== title && material.toLowerCase().includes(x.toLowerCase())).slice(0, 3);
-      const links = used.slice(0, 3).map((p) => `[${p.title.replace(/[[\]\n]/g, " ").trim() || p.site}](${p.url.replace(/[()\s]/g, encodeURIComponent)})`);
-      out.note = { kind: kinds.includes(a.kind) ? a.kind : "概念", title, aliases, text: [...facts, `来源：${links.join("、")}`].map((x) => `- ${x}`).join("\n") };
-      out.whole = a.whole === true;
+      const links = used.slice(0, 3).map((p) => `[${p.title.replace(/[[\]\n]/g, " ").trim() || p.site}](${link(p)})`);
+      const own = [...new Set((Array.isArray(a.own) ? a.own : []).filter((x) => typeof x === "string").map((x) => oneLine(x, 300).replace(/^[-*•#]+ ?/, "")).filter((x) => x && honest(x, text) && leftOut(x, [text], [title, ...aliases], 0.3).length === 0))];
+      out.note = { kind: kinds.includes(a.kind) ? a.kind : "概念", title, aliases, text: [...own, ...facts, `来源：${links.join("、")}`].map((x) => `- ${x}`).join("\n") };
+      // 用户自己说的话有没有漏。漏了就再问一次，还漏就把日志原样留着，不清空
+      const miss = leftOut(text, own, [title, ...aliases, ...find.split(/\s+/)]);
+      out.whole = a.whole === true && !miss.length;
+      if (miss.length && a.whole === true && !asked) { asked = true; return `先别结束：用户自己说的“${miss.join("；").slice(0, 200)}”没有写进 own。补上以后，整个 save_note 再调用一次`; }
       return "存好了";
     },
     not_found({ reason }) { out.sorry = oneLine(reason, 100) || "没有查到可靠的内容"; return "知道了"; },

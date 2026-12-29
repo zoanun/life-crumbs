@@ -421,9 +421,9 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .ll-guide .ll-gtop { margin: 0 0 16px; }
 .ll-guide .ll-gpic { display: block; width: fit-content; max-width: 100%; height: auto; margin: 8px 0 4px; padding: 0; border: 1px solid var(--background-modifier-border); border-radius: 8px; box-shadow: none; background: none; overflow: hidden; cursor: zoom-in; }
 .ll-guide .ll-gpic img { display: block; max-width: 100%; max-height: 300px; }
-.ll-back{flex:none;display:flex;padding:6px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
-.ll-back.ll-back button{display:inline-flex;align-items:center;gap:5px;height:auto;min-height:32px;padding:4px 13px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:8px;box-shadow:none;font-size:14px;line-height:1.4}
-.ll-back.ll-back button:hover{border-color:var(--accent)}
-.ll-back button span{display:inline-flex}.ll-back svg{width:16px;height:16px}
-.is-phone .ll-back{position:fixed;top:var(--safe-area-inset-top,0px);left:66px;z-index:2;height:44px;padding:0;align-items:center;background:none;border:0}
-.is-phone .ll-back.ll-back button{min-height:44px;font-size:15px;padding:4px 16px;background:var(--card);border-radius:22px;box-shadow:0 2px 10px #0000001f}
+.ll-return{flex:none;display:flex;padding:6px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.ll-return.ll-return button{display:inline-flex;align-items:center;gap:5px;height:auto;min-height:32px;padding:4px 13px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:8px;box-shadow:none;font-size:14px;line-height:1.4}
+.ll-return.ll-return button:hover{border-color:var(--accent)}
+.ll-return button span{display:inline-flex}.ll-return svg{width:16px;height:16px}
+.is-phone .ll-return{position:fixed;top:var(--safe-area-inset-top,0px);left:66px;z-index:2;height:44px;padding:0;align-items:center;background:none;border:0}
+.is-phone .ll-return.ll-return button{min-height:44px;font-size:15px;padding:4px 16px;background:var(--card);border-radius:22px;box-shadow:0 2px 10px #0000001f}

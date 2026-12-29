@@ -38,9 +38,9 @@ export class Back {
   draw(skin = this.skin) {
     this.skin = skin;
     for (const leaf of this.leaves()) {
-      const box = leaf.view.containerEl, old = box.querySelector(":scope > .ll-back");
+      const box = leaf.view.containerEl, old = box.querySelector(":scope > .ll-return");
       if (!this.map[leaf.id] || !leaf.view.file) { old?.remove(); continue; }
-      const bar = old || box.createDiv("ll-doc ll-back");
+      const bar = old || box.createDiv("ll-doc ll-return");
       bar.dataset.skin = skin;
       if (old) continue;
       const b = bar.createEl("button", { attr: { "aria-label": "关掉这一页，回到刚才的地方" } });
@@ -49,5 +49,5 @@ export class Back {
       box.insertBefore(bar, leaf.view.contentEl);
     }
   }
-  clear() { for (const l of this.leaves()) l.view.containerEl.querySelector(":scope > .ll-back")?.remove(); }
+  clear() { for (const l of this.leaves()) l.view.containerEl.querySelector(":scope > .ll-return")?.remove(); }
 }

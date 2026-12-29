@@ -4,7 +4,7 @@ import { honest, runAgent } from "../src/agent.js";
 import { addTodo, blank } from "../src/todos.js";
 import { any, baidu, fit72, likeOfficial, lookUp, pageText, readPage, webSearch } from "../src/search.js";
 import { parseAnalysis } from "../src/ai.js";
-import { applyMerge, dropFix, isKin, kinOf, properName, namedKind, planText, polished } from "../src/notes.js";
+import { fromWeb, leftOut, noMarks, noteItems, putRecord, splitNote, joinNote, applyMerge, dropFix, isKin, kinOf, properName, namedKind, planText, polished } from "../src/notes.js";
 import { unionMerge } from "../src/git.js";
 import { Queue } from "../src/queue.js";
 import * as F from "../src/format.js";
@@ -20,7 +20,7 @@ test("查资料：先查再存，编的数字去掉，附上来源；没查就�
   const p = play([call("save_note", { kind: "物品", title: "Obsidian", facts: ["瞎编"], used: [1], whole: true })], [call("search_web", { query: "obsidian" })], [call("save_note", { kind: "物品", title: "Obsidian", aliases: ["黑曜石笔记", "没提过"], facts: ["闭源笔记软件", "2020年发布", "有 500 万用户"], used: [1, 9], whole: true })]);
   const r = await go({ text: "帮我智能填充资料，内容是obsidian", want: ["fill"], ask: p.ask });
   assert.equal(r.note.title, "Obsidian"); assert.deepEqual(r.note.aliases, ["黑曜石笔记"]); assert.ok(r.whole); assert.equal(p.sent.length, 3);
-  assert.equal(r.note.text, "- 闭源笔记软件\n- 2020年发布\n- 来源：[Obsidian](https://obsidian.md/)");
+  assert.equal(r.note.text, "- 闭源笔记软件（[网上](https://obsidian.md/)）\n- 2020年发布（[网上](https://obsidian.md/)）\n- 来源：[Obsidian](https://obsidian.md/)");
   assert.ok(honest("卖了1,000台", "共 1000 台") && !honest("卖了 20 台", "共 1000 台"));
 });
 test("查资料：搜索词已经有了，就先搜好打包成 JSON，只问魔搭一次；搜索用不了一次都不问", async () => {
@@ -197,4 +197,45 @@ test("待办框里说一句话：几件事各带各的时间和重要性，来�
   const r = await runAgent({ text, want: ["todo"], direct: true, now: NOW, ask: p.ask }), l = r.ops.reduce((x, op) => op(x, NOW), []);
   assert.deepEqual(l.map((t) => [t.text, t.plan, t.weight, t.source]), [["去银行换卡", "2026-12-26 15:00", "重要", ""], ["买豆腐", "", "", ""]]); assert.equal(p.sent.length, 1); assert.match(p.sent[0][0].content, /都要处理/); assert.ok(!p.sent[0][0].content.includes("宁可漏掉"));
   const log = play("无"); await go({ text, want: ["todo"], ask: log.ask }); assert.match(log.sent[0][0].content, /宁可漏掉/);
+});
+const U = "https://a.cn/x", SRCL = `- 来源：[甲网](${U})`, W = (t) => `- ${fromWeb(t, U)}`, NR = (text, id = "log-20261229-100000") => ({ id, day: "2026-12-29", time: "10:00", text, images: [], private: false });
+test("查资料：用户自己也写了内容，要一起存；漏了就再问一次，还漏就留着日志", async () => {
+  const text = "Obsidian我用了3年，每天写日记都靠它。帮我查一下它的资料", a = { kind: "物品", title: "Obsidian", facts: [{ text: "2020年发布", n: 1 }], used: [1], whole: true }, full = { ...a, own: ["Obsidian 我用了3年", "每天写日记都靠 Obsidian"] };
+  let p = play([call("search_web", { query: "obsidian" })], [call("save_note", full)]), r = await go({ text, want: ["fill"], ask: p.ask });
+  assert.ok(r.whole); assert.equal(r.note.text.split("\n")[0], "- Obsidian 我用了3年"); assert.match(r.note.text, /2020年发布（\[网上\]/); assert.equal(p.sent.length, 2);
+  p = play([call("search_web", { query: "obsidian" })], [call("save_note", a)], [call("save_note", full)]); r = await go({ text, want: ["fill"], ask: p.ask }); assert.ok(r.whole); assert.match(r.note.text, /用了3年/); assert.match(p.sent[2].at(-1).content, /用了3年/);
+  p = play([call("search_web", { query: "obsidian" })], [call("save_note", a)], [call("save_note", a)]); r = await go({ text, want: ["fill"], ask: p.ask }); assert.equal(r.whole, false); assert.ok(r.note);
+  p = play([call("search_web", { query: "obsidian" })], [call("save_note", { ...full, own: [...full.own, "Obsidian 是闭源笔记软件", "我用了5年"] })]); r = await go({ text, want: ["fill"], ask: p.ask }); assert.ok(!/闭源|5年/.test(r.note.text)); // 查到的、编的不能算成用户说的
+});
+test("查资料：只是叫去查的话不算漏，带了内容的才算", () => {
+  for (const [t, n] of [["帮我智能填充资料，内容是obsidian", ["Obsidian"]], ["查一下机会成本存到资料", ["机会成本"]], ["帮我补全苏轼的介绍", ["苏轼"]], ["呼叫智能填充，帮我上网查查苏轼，然后存到资料里", ["苏轼"]]]) assert.deepEqual(leftOut(t, [], n), [], t);
+  assert.deepEqual(leftOut("老周给我看病十年了，帮我查一下他", [], ["老周"]), ["老周给我看病十年了"]); assert.deepEqual(leftOut("老周给我看病十年了，帮我查一下他", ["老周给我看病十年了"], ["老周"]), []);
+});
+test("存资料：自己说的先当正文，网上的等合并；拆开再拼回去不变", () => {
+  const n = putRecord(splitNote(""), { ...NR(`- 老周给我看病十年了\n${W("1986年毕业")}\n${SRCL}`), images: ["a.webp"] });
+  assert.equal(n.body, "- 老周给我看病十年了\n![[a.webp]]"); assert.equal(n.records[0].text, `${W("1986年毕业")}\n${SRCL}`); assert.deepEqual(noteItems(splitNote(joinNote(n))).map((x) => [x.n, x.who, x.text]), [[1, "我说的", "老周给我看病十年了"], [2, "网上", "1986年毕业"]]);
+  assert.equal(putRecord(splitNote(""), NR(`${W("1986年毕业")}\n${SRCL}`)).records.length, 0); assert.equal(noMarks(`${W("1986年毕业")}\n${SRCL}`), "- 1986年毕业");
+});
+test("合并：网上的不冲掉自己说的；说法不同两种都记，写明来源", () => {
+  const n = putRecord({ ...splitNote(""), body: "- 老周1985年毕业\n- 老周看病很仔细\n- 老周给我看病十年了" }, NR(`${W("老周1986年毕业于山东医科大学")}\n${W("老周是主任医师")}\n${SRCL}`));
+  const good = applyMerge(n, { facts: [{ text: "老周看病很仔细", from: [2] }, { text: "老周给我看病十年了", from: [3] }, { text: "老周毕业于山东医科大学", from: [4] }, { text: "老周是主任医师", from: [5] }], conflicts: [{ what: "毕业时间", old: "1985年", new: "1986年", a: 1, b: 4 }] });
+  assert.equal(good.body, `- 老周看病很仔细\n- 老周给我看病十年了\n${W("老周毕业于山东医科大学")}\n${W("老周是主任医师")}\n- 毕业时间有不同说法：我说的是“1985年”；网上查到的是“1986年”（[网上](${U})）\n${SRCL}`); assert.deepEqual(good.conflicts, []); assert.equal(good.records.length, 0);
+  // 魔搭只写了网上的、也没报冲突：自己说的由程序补回来
+  const bad = applyMerge(n, { facts: [{ text: "老周1986年毕业于山东医科大学", from: [4] }, { text: "老周是主任医师", from: [5] }], conflicts: [] }).body;
+  for (const x of ["- 老周1985年毕业\n", "- 老周看病很仔细\n", "- 老周给我看病十年了\n"]) assert.ok(`${bad}\n`.includes(x), x);
+  // 硬说是出自我说的那条，数字却换成了网上的，也补回来
+  assert.ok(applyMerge(n, { facts: [{ text: "老周1986年毕业", from: [1] }, { text: "老周看病很仔细", from: [2] }, { text: "老周给我看病十年了", from: [3] }], conflicts: [] }).body.includes("- 老周1985年毕业"));
+  const twice = applyMerge(putRecord(good, NR("老周养了一只猫", "log-20261229-110000")), { facts: [{ text: "老周养了一只猫", from: [6] }], conflicts: [{ what: "毕业时间", old: "1985年", new: "1986年", a: 5, b: 5 }] }); assert.deepEqual(twice.conflicts, []); assert.ok(twice.body.includes("毕业时间有不同说法"));
+  // 再合并一次，两种说法、来源都还在；魔搭没写也补回来
+  const again = applyMerge(putRecord(good, NR("老周养了一只猫", "log-20261229-110000")), { facts: [{ text: "老周养了一只猫", from: [6] }], conflicts: [] }).body;
+  for (const x of good.body.split("\n")) assert.ok(again.includes(x), x); assert.ok(again.includes("- 老周养了一只猫"));
+});
+test("合并：先查过、后来自己说的不一样，也是两种都记；都是自己说的才以新的为准；新说的漏了补回来", () => {
+  const web = { ...splitNote(""), body: `${W("老周在一院上班")}\n${SRCL}` }, r = applyMerge(putRecord(web, NR("老周在二院上班")), { facts: [], conflicts: [{ what: "单位", old: "一院", new: "二院", a: 1, b: 2 }] });
+  assert.match(r.body, /单位有不同说法：我说的是“二院”；网上查到的是“一院”（\[网上\]/);
+  const own = applyMerge(putRecord({ ...splitNote(""), body: "- 老周在一院上班" }, NR("老周调到二院了")), { facts: [{ text: "老周在二院上班", from: [2] }], conflicts: [{ what: "单位", old: "一院", new: "二院", a: 1, b: 2 }] });
+  assert.equal(own.body, "- 老周在二院上班"); assert.deepEqual(own.conflicts, ["- 2026-12-29 单位：一院 → 二院"]);
+  assert.ok(applyMerge(putRecord(web, NR("老周爱钓鱼")), { facts: [{ text: "老周在一院上班", from: [1] }], conflicts: [] }).body.includes("- 老周爱钓鱼"));
+  // 以前查的没逐条标来源，不能说成是用户说的
+  assert.equal(noteItems({ ...web, body: `- 老周在一院上班\n${SRCL}` })[0].who, "原有");
 });
