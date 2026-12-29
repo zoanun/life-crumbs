@@ -130,10 +130,11 @@ export async function runAgent({ text, want, find = "", todos = [], titles = [],
       const used = [...new Set((Array.isArray(a.used) ? a.used : []).map(Number))].map((n) => pages[n - 1]).filter(Boolean), title = cleanTitle(a.title), material = pages.map((p) => `${p.title}\n${p.text}`).join("\n");
       if (!pages.length || !used.length) return "没有存：要先查到材料，并写明用了哪几条";
       const link = (p) => p.url.replace(/\s/g, encodeURIComponent).replace(/\(/g, "%28").replace(/\)/g, "%29");
-      const facts = [...new Set((Array.isArray(a.facts) ? a.facts : []).map((x) => (typeof x === "string" ? { text: x } : x)).filter((x) => typeof x?.text === "string").map((x) => ({ text: oneLine(x.text, 300).replace(/^[-*•#]+ ?/, ""), page: pages[Number(x.n) - 1] || used[0] })).filter((x) => x.text && honest(x.text, material)).map((x) => fromWeb(x.text, link(x.page))))].slice(0, 12);
+      const found = (Array.isArray(a.facts) ? a.facts : []).map((x) => (typeof x === "string" ? { text: x } : x)).filter((x) => typeof x?.text === "string").map((x) => ({ text: oneLine(x.text, 300).replace(/^[-*•#]+ ?/, ""), page: pages[Number(x.n) - 1] || used[0] })).filter((x, i, all) => x.text && honest(x.text, material) && all.findIndex((y) => y.text === x.text) === i).slice(0, 12);
+      const from = [...new Set(found.map((x) => x.page))], cite = [...from, ...used.filter((p) => !from.includes(p))].slice(0, Math.max(3, from.length)), facts = found.map((x) => fromWeb(x.text, cite.indexOf(x.page)));
       if (!title || !facts.length) return "没有存：名称或内容是空的，或者内容和材料对不上";
       const aliases = [...new Set((Array.isArray(a.aliases) ? a.aliases : []).map(cleanTitle))].filter((x) => x.length > 1 && x !== title && material.toLowerCase().includes(x.toLowerCase())).slice(0, 3);
-      const links = used.slice(0, 3).map((p) => `[${p.title.replace(/[[\]\n]/g, " ").trim() || p.site}](${link(p)})`);
+      const links = cite.map((p) => `[${p.title.replace(/[[\]\n]/g, " ").trim() || p.site}](${link(p)})`);
       const own = [...new Set((Array.isArray(a.own) ? a.own : []).filter((x) => typeof x === "string").map((x) => oneLine(x, 300).replace(/^[-*•#]+ ?/, "")).filter((x) => x && honest(x, text) && leftOut(x, [text], [title, ...aliases], 0.3).length === 0))];
       out.note = { kind: kinds.includes(a.kind) ? a.kind : "概念", title, aliases, text: [...own, ...facts, `来源：${links.join("、")}`].map((x) => `- ${x}`).join("\n") };
       // 用户自己说的话有没有漏。漏了就再问一次，还漏就把日志原样留着，不清空

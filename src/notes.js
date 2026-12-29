@@ -98,18 +98,20 @@ function plainFacts(list, { kind, names = [] } = {}) {
   const all = [...new Set(list.map(dropFix))], left = kind ? all.filter((s) => !onlyKind(s, kind, names)) : all;
   return left.length ? left : all;
 }
-// 来源：网上查到的每条后面带“（[网上](网址)）”，没带的就是用户自己说的；两边说法不同的写成一条，都留着
-const NET = /\s*（\[网上\]\((\S+?)\)）\s*$/, SRC = /^\s*(?:[-*] )?来源：\s*\[[^\]]*\]\(/, SPLIT = /^.{1,24}有不同说法：/;
-export const fromWeb = (text, url) => `${text}（[网上](${url})）`;
+// 来源：只有两边说法不同的才写出谁说的，写成一条，都留着。平常的内容不写，免得啰嗦，只在网上查到的那条末尾
+// 放看不见的记号（几个就是来源行里的第几个网页），以后再遇到说法不同才分得清；1.1.7 写成“（[网上](网址)）”，照样认
+const HID = "\u2063", NET = /\s*(?:（\[(?:网上|来源)\]\((\S+?)\)）|(\u2063+))\s*$/, SRC = /^\s*(?:[-*] )?来源：\s*\[[^\]]*\]\(/, SPLIT = /^.{1,24}有不同说法：/;
+export const fromWeb = (text, i = 0) => text + HID.repeat(i + 1);
+const urlOf = (link) => link.slice(link.lastIndexOf("](") + 2, -1);
 export const noMarks = (body) => body.split("\n").filter((l) => !SRC.test(l)).map((l) => l.replace(NET, "")).join("\n");
 const sources = (text) => text.split("\n").filter((l) => SRC.test(l)).flatMap((l) => l.match(/\[[^\]]*\]\([^)\s]+\)/g) || []);
 // 把正文和等待合并的新内容拆成一条条，编上号，写明是谁说的。以前查的没有逐条标来源，分不清，叫“原有”
 export function noteItems(n) {
   const old = n.body.split("\n").some((l) => SRC.test(l)) && !n.body.split("\n").some((l) => NET.test(l)), out = [];
-  const add = (text, day) => { for (const l of text.split("\n")) {
+  const add = (text, day) => { const src = sources(text); for (const l of text.split("\n")) {
     if (!l.trim() || IMG.test(l) || SRC.test(l)) continue;
-    const raw = l.trim().replace(/^[-*] /, ""), url = raw.match(NET)?.[1] || "";
-    out.push({ n: out.length + 1, day, raw, text: raw.replace(NET, ""), url, who: SPLIT.test(raw) ? "两种说法" : url ? "网上" : old && !day ? "原有" : "我说的" });
+    const raw = l.trim().replace(/^[-*] /, ""), m = raw.match(NET), url = m ? m[1] || (src[m[2].length - 1] ? urlOf(src[m[2].length - 1]) : "") : "";
+    out.push({ n: out.length + 1, day, raw, text: raw.replace(NET, ""), url, who: SPLIT.test(raw) ? "两种说法" : m ? "网上" : old && !day ? "原有" : "我说的" });
   } };
   add(n.body, "");
   for (const r of waiting(n)) add(dropPics(r.text), r.day);
@@ -133,7 +135,7 @@ export function applyMerge(n, { facts, conflicts }, about = {}) {
     const a = at(c.a) || items.find((x) => x.text.includes(c.old)), b = at(c.b) || items.find((x) => x !== a && x.text.includes(c.new));
     if (a && b && (a.who === "网上") !== (b.who === "网上")) {
       const [me, net, x, y] = b.who === "网上" ? [a, b, c.old, c.new] : [b, a, c.new, c.old];
-      both.push(fromWeb(`${c.what}有不同说法：${SAID[me.who]}“${x}”；网上查到的是“${y}”`, net.url));
+      both.push(`${c.what}有不同说法：${SAID[me.who]}“${x}”；网上查到的是“${y}”${net.url ? `（[来源](${net.url})）` : ""}`);
     } else log.push(`- ${day} ${c.what}：${c.old} → ${c.new}`);
   }
   const mine = (f) => !f.from.length || f.from.some((x) => x.who !== "网上"), extra = conflicts.map((c) => `${c.what}${c.old}|${c.new}`).join("|");
@@ -149,12 +151,12 @@ export function applyMerge(n, { facts, conflicts }, about = {}) {
       if (grams(t).length > 1 && (share(t, have) < (x.day ? 0.15 : 0.4) || (!web && !honest(t, words)))) list.push({ text: t, from: [x] });
     }
   }
+  const src = new Map([n.body, ...used.map((r) => r.text)].flatMap(sources).map((l) => [urlOf(l), l])), nth = (u) => Math.max(0, [...src.keys()].indexOf(u));
   const keep = new Set(plainFacts(list.map((f) => f.text), about)), lines = [];
   for (const f of list) {
     const text = dropFix(f.text), real = f.from.filter((x) => x.who !== "两种说法");
-    if (keep.has(text)) lines.push(f.from.length && !real.length ? f.from[0].raw : real.length && real.every((x) => x.who === "网上") ? fromWeb(text, real[0].url) : text);
+    if (keep.has(text)) lines.push(f.from.length && !real.length ? f.from[0].raw : real.length && real.every((x) => x.who === "网上") ? fromWeb(text, nth(real[0].url)) : text);
   }
-  const src = new Map([n.body, ...used.map((r) => r.text)].flatMap(sources).map((l) => [l.slice(l.lastIndexOf("](")), l]));
   return {
     ...n, body: [...[...new Set([...lines, ...both])].map((f) => `- ${f}`), ...(src.size ? [`- 来源：${[...src.values()].join("、")}`] : []), ...(imgs.length ? ["", ...imgs] : [])].join("\n"),
     conflicts: [...n.conflicts, ...log], records: n.records.filter((r) => r.private),
