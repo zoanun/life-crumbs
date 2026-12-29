@@ -1,3 +1,4 @@
+import { Back } from "./back.js";
 import { MarkdownRenderChild, MarkdownView, Plugin, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import { bare, appendEntry, sortDay, blankEntry, dayOf, hash, isPic, newId, parseDay, timeOf, updateEntry, dropPics, picsIn, splitTail, tailPics } from "./format.js";
 import { ModelBook } from "./models.js";
@@ -61,6 +62,8 @@ export default class LifeLog extends Plugin {
     this.hasRepo = await this.app.vault.adapter.exists(".git/HEAD").catch(() => false);
     this.remote = await getRemote(this.app.vault.adapter).catch(() => "");
     await this.readConfig();
+    this.back = new Back(this.app, () => this.openHome());
+    this.register(() => this.back.clear());
     this.registerView(VIEW, (leaf) => new HomeView(leaf, this));
     this.addRibbonIcon("book-heart", "生活日志", () => this.openHome());
     this.addCommand({ id: "home", name: "打开首页", callback: () => this.openHome() });
@@ -633,7 +636,7 @@ export default class LifeLog extends Plugin {
     // 状态单独改，重复的、带子任务的才会按规则走
     if (todo) new TodoModal(this.app, { todo, list: this.todos(), done: ({ status, ...o }) => this.changeTodos((l, now) => setStatus(editTodo(l, id, o, now), id, status, now)) }).open();
   }
-  async openTodoFile() { if (!this.app.vault.getFileByPath(TODO_FILE)) { await this.folder("待办"); await this.app.vault.create(TODO_FILE, writeTodos({ head: "# 待办", list: [] })); } return this.app.workspace.openLinkText(TODO_FILE, "", "tab"); }
+  async openTodoFile() { if (!this.app.vault.getFileByPath(TODO_FILE)) { await this.folder("待办"); await this.app.vault.create(TODO_FILE, writeTodos({ head: "# 待办", list: [] })); } return this.back.open(TODO_FILE); }
   openSource(source) { const [path, id] = source.split("#^"), day = this.dayFromPath(`${path}.md`); if (day && this.days.get(day)?.entries.some((e) => e.id === id)) this.showEntry(day, id); else new Notice("原来的日志已经不在了"); }
   // 把几条待办变回 before 里的样子
   undoTodos(before, ids) { return this.changeTodos((l) => { const old = new Map(before.filter((t) => ids.includes(t.id)).map((t) => [t.id, t])), left = l.filter((t) => !ids.includes(t.id) || old.has(t.id)).map((t) => old.get(t.id) || t); return [...left, ...[...old.values()].filter((t) => !left.some((x) => x.id === t.id))]; }); }
@@ -846,11 +849,12 @@ export default class LifeLog extends Plugin {
     if (n) this.refresh();
     return n;
   }
-  openNote(path, from = "") { return this.app.workspace.openLinkText(path.replace(/\.md$/, ""), from, "tab", { state: { mode: "preview" } }); }
+  openNote(path, from = "") { return this.back.open(path, from, { mode: "preview" }); }
   // 主窗口和拖出去的独立窗口
-  docs() { const { workspace } = this.app, all = new Set([workspace.containerEl.ownerDocument]); workspace.iterateAllLeaves((l) => all.add(l.view.containerEl.ownerDocument)); return all; }
+  docs() { const { workspace } = this.app, all = new Set([workspace.containerEl.ownerDocument]); workspace.iterateAllLeaves((l) => { all.add(l.view.containerEl.ownerDocument); }); return all; }
   // 资料和日志文件也用首页的样式
   dress() {
+    this.back.draw(this.settings.skin);
     for (const { body } of this.docs()) { body.style.setProperty("--ll-img", `${this.settings.imgSize}px`); body.dataset.llSkin = this.settings.skin; } // “生活手账”主题靠它切换风格
     this.app.workspace.iterateAllLeaves(({ view: v }) => {
       if (!(v instanceof MarkdownView)) return;

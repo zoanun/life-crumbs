@@ -84,7 +84,7 @@ export class HomeView extends ItemView {
     this.registerDomEvent(el, "click", (e) => {
       if (this.cal) this.closeCal();
       const a = e.target.closest?.("a.internal-link");
-      if (a) { e.preventDefault(); this.app.workspace.openLinkText(a.dataset.href || a.getAttribute("href"), "", e.ctrlKey || e.metaKey); }
+      if (a) { e.preventDefault(); this.plugin.back.open(a.dataset.href || a.getAttribute("href")); }
     });
     this.refresh();
   }
@@ -354,7 +354,7 @@ export class HomeView extends ItemView {
       for (const path of e.files) {
         const b = f.createEl("button", { cls: "ll-link", attr: { "aria-label": `打开 ${fileName(path)}` } });
         setIcon(b.createSpan("ll-ic"), "paperclip"); b.createSpan({ text: fileName(path) });
-        b.onclick = () => (p.app.vault.getFileByPath(path) ? this.app.workspace.openLinkText(path, rec.path, "tab") : new Notice("这个附件还没同步到这台设备"));
+        b.onclick = () => (p.app.vault.getFileByPath(path) ? p.back.open(path, rec.path) : new Notice("这个附件还没同步到这台设备"));
       }
     }
     const g = x.createDiv("ll-tags");
@@ -384,7 +384,7 @@ export class HomeView extends ItemView {
     // 当时没勾智能填充的，以后想补就点这个
     if (e.private && p.smart()) add("智能填充", "wand-2", () => p.setPrivate(rec, e, false));
     m.addSeparator();
-    add("打开当天文件", "file-text", () => this.app.workspace.openLinkText(rec.path, "", "tab"));
+    add("打开当天文件", "file-text", () => p.back.open(rec.path));
     add("删除", "trash-2", () => new ConfirmModal(this.app, "删除这条记录？", "它的照片、附件和配图会一起移到回收站。", "删除", () => p.removeEntry(rec, e)).open());
     m.showAtMouseEvent(ev);
   }
