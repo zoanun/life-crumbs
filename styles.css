@@ -153,7 +153,7 @@ body:not(.is-phone) .modal.ll-edit{width:min(660px,94vw)}
 
 /* 嵌进来的 Obsidian 编辑器 */
 .ll-rich{position:relative;min-height:56px;max-height:44vh;overflow-y:auto;margin-bottom:8px;cursor:text}
-.ll-rich.empty::before{content:attr(data-hint);position:absolute;left:4px;top:2px;color:var(--sub);pointer-events:none}
+.ll-rich.empty::before{content:attr(data-hint);position:absolute;left:4px;top:2px;color:var(--sub);pointer-events:none;font-family:var(--font-text);font-size:var(--font-text-size);line-height:1.75}
 .ll-rich .markdown-source-view.mod-cm6{background:transparent;height:auto}
 .ll-rich .markdown-source-view.mod-cm6 .cm-editor{background:transparent;height:auto;color:var(--ink)}
 .ll-rich .markdown-source-view.mod-cm6 .cm-scroller{padding:2px 4px;overflow-x:hidden;font:inherit;line-height:1.75}
@@ -397,6 +397,8 @@ body:not(.is-phone) .ll-set .setting-item{align-items:center}
 .is-phone .ll-guide .ll-gopen,.is-phone .ll-guide .ll-end button{min-height:44px}
 /* 很窄的窗口：待办弹窗里一行放得下 */
 @media (max-width:370px){.ll-todom .ll-todor{gap:6px;font-size:13px}.ll-todom.ll-todom .ll-todor select,.ll-todom.ll-todom .ll-todor input{min-width:0;padding-left:8px;font-size:13px}.ll-todom.ll-todom .ll-todor input[type=date]{flex:0 1 122px;width:122px}.ll-todom.ll-todom .ll-todor input[type=time]{flex:0 1 76px;width:76px}}
+/* 安卓上日历图标固定在日期框左边，Obsidian 只给电脑留了空位，这里补上，不然图标压住年份 */
+.is-android .ll-todom.ll-todom .ll-todor input[type=date]{padding-left:var(--size-4-6,24px)}
 /* 手机上打字时：不要 Obsidian 的工具栏盖住按钮；弹窗给键盘让出位置，字多了在框里滚动 */
 .ll-typing .mobile-toolbar{display:none}
 .is-phone .modal.ll-modal{margin-bottom:var(--keyboard-height,0px);max-height:calc(100vh - var(--keyboard-height,0px) - var(--safe-area-inset-top,0px) - 16px)}
